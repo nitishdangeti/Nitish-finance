@@ -288,6 +288,15 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .so-e span{min-width:0;overflow-wrap:anywhere}
 .so-e b{color:var(--text);font-weight:600;white-space:nowrap}
 .so-more{width:100%;margin-top:10px}
+/* Scan & Pay */
+.scanpay{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 14px;padding:12px 14px;border-radius:16px;background:var(--green-soft);border:1px solid rgba(34,197,94,.35)}
+.scanpay .em{font-size:24px;line-height:1}
+.scanpay .tx-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.scanpay b{font-size:15px;color:var(--text)}
+.scanpay small{font-size:12.5px;color:var(--muted)}
+.scan-box{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1/1;max-height:60vh}
+.scan-box video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-frame{position:absolute;inset:16%;border:3px solid rgba(255,255,255,.85);border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.28)}
 </style>
 </head>
 <body>
@@ -561,6 +570,7 @@ async function onLoggedIn(user){
   renderAll();
   if(h === "add" && $("sheetWrap").classList.contains("hidden")) openTx();
   refreshSmsSheet();      // an open SMS sheet: link it to its To review copy, duplicate warning, client
+  checkPendingPay();      // a Scan & Pay payment started before the app was reopened: did it go through?
 }
 let sessionGen = 0;   // bumped at logout: loads that started before it are ignored
 async function logout(){
@@ -763,6 +773,7 @@ function renderHome(){
       <div><div class="hello">${greeting()}</div><h1>Overview</h1></div>
       <div style="display:flex;gap:8px;align-items:center">${monthSwitch()}<button class="gear" onclick="go('more')" aria-label="Settings">⚙️</button></div>
     </header>
+    <button class="scanpay" onclick="openScanPay()"><span class="em">📷</span><span class="tx-main"><b>Scan &amp; Pay</b><small>Scan a UPI QR, pay in PhonePe or Google Pay: it's saved here at once</small></span><span class="chev muted">›</span></button>
     ${reviewCardHtml()}
     ${statementReviewHtml()}
     <div class="home-grid">
@@ -1184,6 +1195,7 @@ function openTx(id, preset){
   const dateVal = t ? ymd(txDate(t)) : ymd(new Date());
   openSheet(`
     <div class="sheet-h"><h2>${t ? "Edit transaction" : "Add transaction"}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    ${t ? "" : `<button class="btn btn-soft btn-sm" style="width:100%;margin:-4px 0 12px" onclick="openScanPay()">📷 Paying now? Scan the QR &amp; pay</button>`}
     <div class="seg" id="txSeg"></div>
     <div class="amount"><span>₹</span><input id="txAmt" type="text" inputmode="decimal" placeholder="0" value="${t ? esc(t.amt) : ""}" autocomplete="off"></div>
     <div class="field"><span>Category</span><div class="cats" id="txCats"></div></div>
@@ -2847,6 +2859,204 @@ async function makeSmsKey(){
 }
 
 // ======================================================
+// SCAN & PAY – scan a UPI QR here, pick a category, pay in PhonePe / Google Pay, then save it here.
+// The money moves only inside the UPI app (no gateway, nothing to pay); this app never sees the PIN and
+// can't see whether the payment worked, so it asks when you come back. A later bank SMS of the same
+// amount within 2 h shows as already saved.
+// ======================================================
+const JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+function loadJsQR(){
+  if(window.jsQR) return Promise.resolve();
+  return loadJsQR.p || (loadJsQR.p = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = JSQR_URL;
+    s.onload = () => window.jsQR ? res() : (loadJsQR.p = null, rej(new Error("The QR reader didn't load")));
+    s.onerror = () => { loadJsQR.p = null; s.remove(); rej(new Error("The QR reader didn't load, check your internet")); };
+    document.head.appendChild(s);
+  }));
+}
+// "upi://pay?pa=shop@ybl&pn=SRI%20SAI&am=120&..." → { pa, pn, am, tn, params } or null (not a UPI payment QR)
+function parseUpi(text){
+  const m = String(text || "").trim().match(/^upi:\/\/pay\?(.*)$/i); if(!m) return null;
+  let q; try{ q = new URLSearchParams(m[1]); }catch(e){ return null; }
+  const pa = (q.get("pa") || "").trim();
+  if(!/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(pa)) return null;
+  const am = parseFloat(q.get("am") || "");
+  return { pa, pn: (q.get("pn") || "").trim(), am: am > 0 ? Math.round(am * 100) / 100 : 0, tn: (q.get("tn") || "").trim(), params: [...q.entries()] };
+}
+// the link that opens the UPI app with this payee and your amount; everything else the QR carried (shop codes,
+// reference) is passed on unchanged. iPhone: Google Pay is gpay://, Android: tez://; upi:// lets the phone choose.
+function upiLink(p, amt, app, note){
+  const q = new URLSearchParams(p.params || []);
+  q.set("pa", p.pa || q.get("pa")); if(!q.get("pn") && p.pn) q.set("pn", p.pn);
+  q.set("am", Number(amt).toFixed(2)); q.set("cu", "INR");
+  if(!q.get("tn") && note) q.set("tn", note.slice(0, 50));
+  const qs = q.toString().replace(/\+/g, "%20").replace(/%40/g, "@");   // UPI apps expect "name@bank" as it is
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if(app === "phonepe") return "phonepe://pay?" + qs;
+  if(app === "gpay") return (ios ? "gpay://upi/pay?" : "tez://upi/pay?") + qs;
+  return "upi://pay?" + qs;
+}
+const scan = { stream: null, timer: 0, canvas: null, busy: false };
+function stopScan(){
+  clearTimeout(scan.timer); scan.timer = 0;
+  if(scan.stream){ scan.stream.getTracks().forEach(t => t.stop()); scan.stream = null; }
+}
+function openScanPay(){
+  stopScan();
+  openSheet(`
+    <div class="sheet-h"><h2>Scan &amp; Pay</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px">Point the camera at the shop's or person's UPI QR code.</div>
+    <div class="scan-box"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-frame"></div></div>
+    <div id="scanMsg" class="muted" style="font-size:13px;margin-top:10px;min-height:18px">Starting the camera…</div>
+    <label class="btn btn-soft" style="margin-top:12px">🖼️ Use a photo or screenshot of the QR<input type="file" accept="image/*" hidden onchange="scanPhoto(this)"></label>`);
+  startScan();
+}
+function scanMsg(text){ if($("scanMsg")) $("scanMsg").textContent = text; }
+async function startScan(){
+  const v = $("scanVideo");
+  const reader = loadJsQR().catch(e => { scanMsg(e.message); throw e; });
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ scanMsg("The camera can't be used here: use a photo of the QR instead."); return; }
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
+  catch(e){ scanMsg(e && e.name === "NotAllowedError" ? "Camera permission was refused. Allow the camera for this site, or use a photo of the QR." : "Couldn't start the camera: use a photo of the QR instead."); return; }
+  if(!v || !v.isConnected || $("sheetWrap").classList.contains("hidden")){ stream.getTracks().forEach(t => t.stop()); return; }   // closed meanwhile
+  scan.stream = stream; v.srcObject = stream;
+  try{ await v.play(); }catch(e){}
+  try{ await reader; }catch(e){ return; }
+  scanMsg("Looking for a QR code…");
+  const tick = () => {
+    if(!v.isConnected || $("sheetWrap").classList.contains("hidden")){ stopScan(); return; }
+    if(v.readyState >= 2 && v.videoWidth){
+      const text = readQr(v, v.videoWidth, v.videoHeight);
+      if(text && takeScan(text)) return;
+    }
+    scan.timer = setTimeout(tick, 220);
+  };
+  tick();
+}
+// one frame (video or picture) → the QR's text, or ""
+function readQr(src, w, h){
+  const k = Math.min(1, 900 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+  const c = scan.canvas || (scan.canvas = document.createElement("canvas"));
+  c.width = cw; c.height = ch;
+  const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(src, 0, 0, cw, ch);
+  const r = window.jsQR(ctx.getImageData(0, 0, cw, ch).data, cw, ch, { inversionAttempts: "attemptBoth" });
+  return r && r.data ? r.data : "";
+}
+// a QR was read: a UPI one opens the payment sheet; anything else says so and the camera keeps looking
+function takeScan(text){
+  const p = parseUpi(text);
+  if(!p){ scanMsg(/^000201/.test(text) ? "This is a Bharat QR for cards: scan it in PhonePe instead." : "That QR isn't a UPI payment code. Try the shop's UPI QR."); return false; }
+  stopScan(); if(navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(40);
+  showScanPayForm(p); return true;
+}
+async function scanPhoto(input){
+  const file = input.files && input.files[0]; input.value = ""; if(file) await scanImageFile(file);
+}
+async function scanImageFile(file){
+  scanMsg("Reading the picture…");
+  try{ await loadJsQR(); }catch(e){ scanMsg(e.message); return; }
+  const url = URL.createObjectURL(file);
+  try{
+    const img = new Image(); img.src = url; await img.decode();
+    const text = readQr(img, img.naturalWidth, img.naturalHeight);
+    if(!text){ scanMsg("No QR code found in that picture. Try a closer, sharper photo."); return; }
+    takeScan(text);
+  }catch(e){ scanMsg("Couldn't read that picture."); }
+  finally{ URL.revokeObjectURL(url); }
+}
+let payForm = null;
+function showScanPayForm(p){
+  const name = titleCase(p.pn) || p.pa;
+  const guess = guessCategory(name + " · UPI", "Expense");
+  payForm = { p, name, cat: guess === "Other" ? "" : guess };
+  openSheet(`
+    <div class="sheet-h"><h2>Pay ${esc(name)}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13px;word-break:break-all">${esc(p.pa)}</div>
+    <div class="amount"><span>₹</span><input id="payAmt" type="text" inputmode="decimal" placeholder="0" value="${p.am ? esc(p.am) : ""}" autocomplete="off"></div>
+    <div class="field"><span>Category</span><div class="cats" id="payCats"></div></div>
+    <label class="field"><span>Note (optional)</span><input class="input" id="payNote" placeholder="What is it for?" value="${esc(p.tn)}"></label>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" onclick="payWith('phonepe')">Pay with PhonePe</button>
+      <button class="btn btn-soft" onclick="payWith('gpay')">Pay with Google Pay</button>
+      <button class="btn btn-soft" onclick="payWith('upi')">Other UPI app</button>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-top:10px">It's saved here when you come back and say the payment went through. This app never sees your UPI PIN.</div>`);
+  paintPayCats();
+  if(!p.am) setTimeout(() => $("payAmt") && $("payAmt").focus(), 250);
+}
+function paintPayCats(){
+  if(!$("payCats") || !payForm) return;
+  $("payCats").innerHTML = OUT_CATS.map(([n, ic]) => `<button class="cat ${payForm.cat === n ? "on" : ""}" onclick="payForm.cat=${esc(JSON.stringify(n))};paintPayCats()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+}
+// the payment you started, kept until you say whether it went through (on this device, also across a reload)
+let pendingPayMem = null;
+function payStore(){ return "nf_pending_pay_" + ((currentUser && currentUser.id) || "demo"); }
+function readPendingPay(){
+  try{ const p = JSON.parse(localStorage.getItem(payStore()) || "null"); if(p && p.amt > 0) return p; }catch(e){}
+  return pendingPayMem;
+}
+function writePendingPay(p){
+  pendingPayMem = p || null;
+  try{ p ? localStorage.setItem(payStore(), JSON.stringify(p)) : localStorage.removeItem(payStore()); }catch(e){}
+}
+function payWith(app){
+  const f = payForm; if(!f || !$("payAmt")) return;
+  const amt = Math.round(parseFloat(String($("payAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
+  if(!(amt > 0)){ toast("Enter the amount"); $("payAmt").focus(); return; }
+  if(!f.cat){ toast("Pick a category"); return; }
+  const note = $("payNote").value.trim();
+  const pend = { pa: f.p.pa, pn: f.p.pn, name: f.name, amt, cat: f.cat, note, at: new Date().toISOString(), app, params: f.p.params };
+  writePendingPay(pend);
+  showPayConfirm(pend);
+  const link = upiLink(f.p, amt, app, note);
+  setTimeout(() => { location.href = link; }, 80);
+}
+function payAppName(app){ return { phonepe: "PhonePe", gpay: "Google Pay" }[app] || "your UPI app"; }
+function showPayConfirm(p){
+  const at = new Date(p.at);
+  const dup = tx.find(t => t.type === "Expense" && Math.abs(Number(t.amt) - p.amt) < 0.01 && Math.abs(txDate(t) - at) < 2 * 3600e3);
+  openSheet(`
+    <div class="sheet-h"><h2>Did it go through?</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div style="font-size:15px">${money(p.amt)} to <b>${esc(p.name)}</b> · ${esc(p.cat)}</div>
+    <div class="muted" style="font-size:13px;margin-top:4px">Started ${esc(dayLabel(at))}, ${esc(timeLabel(at))} in ${esc(payAppName(p.app))}. Pay there, then come back here.</div>
+    ${dup ? `<div class="demo-bar" style="margin:12px 0 0">You already have ${money(p.amt)} money out around this time (maybe from the bank SMS). Save only if this is a different payment.</div>` : ""}
+    <label class="field"><span>Amount you paid (₹)</span><input class="input" id="pcAmt" inputmode="decimal" value="${esc(p.amt)}"></label>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" id="pcYes" onclick="confirmPendingPay()">${dup ? "Yes, save it anyway" : "Yes, it's paid · save it"}</button>
+      <button class="btn btn-soft" onclick="cancelPendingPay()">No, it didn't go through</button>
+      <button class="btn btn-soft" onclick="reopenPay()">Open ${esc(payAppName(p.app))} again</button>
+    </div>`);
+}
+async function confirmPendingPay(){
+  const p = readPendingPay(), btn = $("pcYes"); if(!p || !btn || btn.disabled) return;
+  const amt = Math.round(parseFloat(String($("pcAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
+  if(!(amt > 0)){ toast("Enter the amount you paid"); $("pcAmt").focus(); return; }
+  btn.disabled = true;
+  try{
+    const row = { user_id: currentUser.id, type: "Expense", cat: p.cat, note: p.name + (p.note ? " · " + p.note : "") + " · UPI", amt, created_at: p.at };
+    const { data, error } = await writeTx("insert", row);
+    if(error){ toast("Couldn't save: " + error.message); return; }
+    if(data && data[0]) tx.push(data[0]);
+    writePendingPay(null);
+    rememberPicks([row], row.cat);
+    closeSheet(); renderAll(); toast(`Saved ${money(amt)} to ${p.name}`);
+  } finally { if($("pcYes") === btn) btn.disabled = false; }
+}
+function cancelPendingPay(){ writePendingPay(null); closeSheet(); toast("Not saved"); }
+function reopenPay(){ const p = readPendingPay(); if(p) location.href = upiLink(p, p.amt, p.app, p.note); }
+// back in the app (or opened again) with a payment you started: ask about it, unless another sheet is open
+async function checkPendingPay(){
+  if(!currentUser || document.visibilityState !== "visible") return;
+  const p = readPendingPay(); if(!p) return;
+  if(!(Date.now() - Date.parse(p.at) < 7 * 864e5)){ writePendingPay(null); return; }   // a week old: forget it
+  if(!$("sheetWrap").classList.contains("hidden")) return;
+  if(!txLoaded){ try{ await dataReady; }catch(e){} }                                  // for the "already saved" check
+  if(readPendingPay() && $("sheetWrap").classList.contains("hidden")) showPayConfirm(readPendingPay());
+}
+document.addEventListener("visibilitychange", () => setTimeout(checkPendingPay, 400));
+
+// ======================================================
 // SHEET
 // ======================================================
 function openSheet(html){
@@ -2855,6 +3065,7 @@ function openSheet(html){
   document.body.style.overflow = "hidden";
 }
 function closeSheet(){
+  stopScan();                                         // the camera turns off with the sheet
   $("sheetWrap").classList.add("hidden");
   document.body.style.overflow = "";
 }
