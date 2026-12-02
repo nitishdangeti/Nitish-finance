@@ -722,18 +722,20 @@ function carryBefore(y, m){
   return { sum: Math.round(sum * 100) / 100, n, old: false, first: start === from };
 }
 function balanceBefore(y, m){ return carryBefore(y, m).sum; }
+// has the November balance been entered (0 is a real answer too)?
+function startBalanceSet(){ return !!(currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance); }
 function openStartBalance(){
-  const cur = startBalance();
+  const cur = startBalance(), set = startBalanceSet();
   openSheet(`
-    <div class="sheet-h"><h2>Starting balance</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">How much money was in all your bank accounts together on <b>1 Dec 2026</b>? The balance on Home starts from this and carries forward every month. Leave it at 0 to count only what came in and went out since then.</div>
-    <label class="field"><span>Amount on 1 Dec 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${cur ? esc(cur) : ""}" placeholder="0"></label>
+    <div class="sheet-h"><h2>Brought forward from November</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">How much money was left in <b>all your bank accounts together</b> at the end of <b>30 Nov 2026</b>? Check it in your bank apps. December starts from this amount, and every month after carries forward on its own.</div>
+    <label class="field"><span>Bank balance on 30 Nov 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${set ? esc(cur) : ""}" placeholder="e.g. 25000"></label>
     <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
 }
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
-  const raw = String($("sbAmt").value || "").replace(/[,\s₹]/g, ""), amount = raw === "" ? 0 : Number(raw);
-  if(!Number.isFinite(amount)){ toast("Enter an amount, like 25000"); return; }
+  const raw = String($("sbAmt").value || "").replace(/[,\s₹]/g, ""), amount = Number(raw);
+  if(raw === "" || !Number.isFinite(amount)){ toast("Enter your bank balance, like 25000"); $("sbAmt").focus(); return; }
   btn.disabled = true;
   try{
     const value = { amount: Math.round(amount * 100) / 100, from: "2026-12-01" };
@@ -742,7 +744,7 @@ async function saveStartBalance(){
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data.user) currentUser = data.user;
     else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value };
-    closeSheet(); renderAll(); toast("Starting balance saved: " + money(value.amount));
+    closeSheet(); renderAll(); toast("Brought forward from November: " + moneySigned(value.amount));
   } finally { if($("sbSave") === btn) btn.disabled = false; }
 }
 function renderHome(){
@@ -769,8 +771,10 @@ function renderHome(){
           <div class="label">${carry.old ? (isCurrentMonth() ? "Balance this month" : "Balance in " + esc(monthName(month.y, month.m))) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
           <div class="big ${bal < 0 ? "neg" : ""}">${moneySigned(bal)}</div>
           ${carry.old ? "" : carry.first
-            ? `<div class="carry">Starting balance on 1 Dec: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">${startBalance() ? "Change" : "Set"}</button></div>`
-            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Starting balance</button></div>`}
+            ? (startBalanceSet()
+              ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
+              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
+            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${money(inc)}</b></div>
             <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${money(out)}</b></div>
