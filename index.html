@@ -702,18 +702,49 @@ function monthTotals(y, m){
   tx.forEach(t => { if(!inMonth(t, y, m) || !counted(t)) return; if(t.type === "Income") inc += Number(t.amt); else out += Number(t.amt); });
   return { inc, out };
 }
-// money left over from every earlier month: all counted money in minus money out dated before the 1st of (y, m).
-// One pass over tx; n = how many counted entries are that old (0 means there is nothing to bring forward).
+// The running balance starts on 1 Dec 2026 (ASK_FROM) with the starting balance you set (what was in your banks that
+// day, 0 if not set): the app can't know the money you had before it, so older months don't carry into it.
+function startBalance(){
+  const s = currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance;
+  return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
+}
+// money brought into month (y, m): the starting balance plus counted money in minus money out from 1 Dec 2026 up to
+// the 1st of (y, m). One pass over tx; n = how many entries that covers. A month before Dec 2026 stands on its own (old).
 function carryBefore(y, m){
-  const start = new Date(y, m, 1).getTime(); let sum = 0, n = 0;
+  const start = new Date(y, m, 1).getTime(), from = ASK_FROM.getTime();
+  if(start < from) return { sum: 0, n: 0, old: true };
+  let sum = startBalance(), n = 0;
   for(const t of tx){
     if(!counted(t)) continue;
-    const d = txDate(t).getTime(); if(!(d < start)) continue;       // this month or later (or no valid date)
+    const d = txDate(t).getTime(); if(!(d >= from && d < start)) continue;   // before the start, this month or later
     sum += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); n++;
   }
-  return { sum: Math.round(sum * 100) / 100, n };
+  return { sum: Math.round(sum * 100) / 100, n, old: false, first: start === from };
 }
 function balanceBefore(y, m){ return carryBefore(y, m).sum; }
+function openStartBalance(){
+  const cur = startBalance();
+  openSheet(`
+    <div class="sheet-h"><h2>Starting balance</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">How much money was in all your bank accounts together on <b>1 Dec 2026</b>? The balance on Home starts from this and carries forward every month. Leave it at 0 to count only what came in and went out since then.</div>
+    <label class="field"><span>Amount on 1 Dec 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${cur ? esc(cur) : ""}" placeholder="0"></label>
+    <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
+}
+async function saveStartBalance(){
+  const btn = $("sbSave"); if(!btn || btn.disabled) return;
+  const raw = String($("sbAmt").value || "").replace(/[,\s₹]/g, ""), amount = raw === "" ? 0 : Number(raw);
+  if(!Number.isFinite(amount)){ toast("Enter an amount, like 25000"); return; }
+  btn.disabled = true;
+  try{
+    const value = { amount: Math.round(amount * 100) / 100, from: "2026-12-01" };
+    // kept with your login, so the phone and the laptop show the same balance
+    const { data, error } = await sb.auth.updateUser({ data: { start_balance: value } });
+    if(error){ toast("Couldn't save: " + error.message); return; }
+    if(data && data.user) currentUser = data.user;
+    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value };
+    closeSheet(); renderAll(); toast("Starting balance saved: " + money(value.amount));
+  } finally { if($("sbSave") === btn) btn.disabled = false; }
+}
 function renderHome(){
   const { inc, out } = monthTotals(month.y, month.m);
   const carry = carryBefore(month.y, month.m);
@@ -735,9 +766,11 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="label">${isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
+          <div class="label">${carry.old ? (isCurrentMonth() ? "Balance this month" : "Balance in " + esc(monthName(month.y, month.m))) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
           <div class="big ${bal < 0 ? "neg" : ""}">${moneySigned(bal)}</div>
-          ${carry.sum || carry.n ? `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b></div>` : ""}
+          ${carry.old ? "" : carry.first
+            ? `<div class="carry">Starting balance on 1 Dec: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">${startBalance() ? "Change" : "Set"}</button></div>`
+            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Starting balance</button></div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${money(inc)}</b></div>
             <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${money(out)}</b></div>
@@ -816,7 +849,7 @@ function otherNudgeHtml(){
   const text = other ? `${money(other)} in Other ${isCurrentMonth() ? "this month" : "in " + monthName(month.y, month.m, true)}` : `${all} entries in Other`;
   return `<button class="so-nudge" onclick="openSortOther()"><span>📦 ${esc(text)}</span><b>Sort it out ›</b></button>`;
 }
-// the payee part of a note: "Jameel Pan Sho · UPI" → "jameel pan sho" (punctuation as spaces; Telugu / Hindi vowel signs kept)
+// the payee part of a note: "Ramesh Pan Sho · UPI" → "ramesh pan sho" (punctuation as spaces; Telugu / Hindi vowel signs kept)
 function payeeName(note){
   return String(note || "").split(" · ")[0].toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
 }
@@ -824,7 +857,7 @@ function payeeName(note){
 const NO_PAYEE = /^(no description|no note|imported from statement|imported transaction|from bank sms|statement entry)$/;
 // every saved "Other" entry, one group per payee and direction (money out / money in), biggest total first.
 // Entries group by their whole payee name. Banks cut names at about 14 letters, so a bank note's name of 13-15 letters
-// ("jameel pan sho") joins the longer name it starts ("jameel pan shop"), but only when exactly one payee fits.
+// ("ramesh pan sho") joins the longer name it starts ("ramesh pan shop"), but only when exactly one payee fits.
 function otherGroups(){
   const names = new Map(), rows = [];
   for(const t of tx){
@@ -1718,7 +1751,7 @@ async function loadPdfAndParse(buf, password){
 }
 function guessCategory(desc, type){
   // 1. what you most often called this payee before (same money in / out), 2. keyword rules as whole words,
-  // 3. the same rules allowing for a name the bank cut short ("Jameel Pan Sho" = pan shop). Unknown is "Other", income too.
+  // 3. the same rules allowing for a name the bank cut short ("Ramesh Pan Sho" = pan shop). Unknown is "Other", income too.
   return guessLearned(desc, type) || guessByRules(desc, type) || "Other";
 }
 // the keyword rules, longest phrase first across all categories ("youtube premium" before "emi"); built once
@@ -1766,7 +1799,7 @@ function guessOldRule(desc, type){
   for(const [cat, words] of guessRules.old) if(words.some(w => d.includes(w))) return cat;
   return type === "Income" ? "Freelance Payment" : "Other";
 }
-// "Jameel Pan Shop · UPI" and "Jameel Pan Sho · Kotak" → "jameel pan sho": the name before " · ", cut at 14 like the bank does
+// "Ramesh Pan Shop · UPI" and "Ramesh Pan Sho · Kotak" → "ramesh pan sho": the name before " · ", cut at 14 like the bank does
 function guessPayeeKey(s){
   const p = String(s || "").split(" · ")[0].replace(/\s+/g, " ").trim();
   if(/^(no description|imported from statement|imported transaction|from bank sms|statement entry)$/i.test(p)) return "";
@@ -1900,7 +1933,7 @@ function friendlyDesc(raw){
   return (titleCase(name) + (via ? " · " + via.toUpperCase() : "")).trim() || "Imported transaction";
 }
 // PhonePe / Google Pay / Paytm style exports. pdf.js joins text at the same height into one line, so a row starts with
-// its date: "Nov 23, 2026 Paid to Jameel Pan Shop DEBIT ₹20", "10:30 am Transaction ID …", "UTR No. …", "Debited from XX1234".
+// its date: "Nov 23, 2026 Paid to Ramesh Pan Shop DEBIT ₹20", "10:30 am Transaction ID …", "UTR No. …", "Debited from XX1234".
 // A row is its date line plus the lines up to the next date (or page footer / header), and only its own text decides it.
 function parseStatementLines(lines){
   const MON = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
@@ -2197,8 +2230,12 @@ let refreshedAt = 0, viewStale = false;
 async function refreshOnReturn(){
   if(document.visibilityState !== "visible" || !currentUser || Date.now() - refreshedAt < 15e3) return;
   const gen = sessionGen; refreshedAt = Date.now();
+  // the user too: a starting balance set on the other device
+  const fresh = sb.auth && typeof sb.auth.getUser === "function" ? sb.auth.getUser().then(r => r && r.data && r.data.user).catch(() => null) : Promise.resolve(null);
   try{ await trackLoad(Promise.all([loadTx(), loadClients(), loadOwes(), loadInbox()])); }catch(e){ console.error(e); }
+  const u = await fresh;
   if(gen !== sessionGen || !currentUser) return;  // logged out meanwhile
+  if(u && u.id === currentUser.id) currentUser = u;
   if(view === "import" || !$("sheetWrap").classList.contains("hidden")){ viewStale = true; updateBadge(); }
   else renderAll();
   refreshSmsSheet();
