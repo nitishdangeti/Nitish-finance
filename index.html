@@ -768,9 +768,17 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="label">${carry.old ? (isCurrentMonth() ? "Balance this month" : "Balance in " + esc(monthName(month.y, month.m))) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
+          <div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
           <div class="big ${bal < 0 ? "neg" : ""}">${moneySigned(bal)}</div>
-          ${carry.old ? "" : carry.first
+          ${carry.old
+            // before Dec 2026 the app doesn't know what was in the bank at the start of the month, so this isn't a balance;
+            // November shows the 30 Nov bank balance you entered (it is what December starts from)
+            ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
+              ? (startBalanceSet()
+                ? `<div class="carry">Bank balance on 30 Nov: <b class="${startBalance() < 0 ? "neg" : ""}">${moneySigned(startBalance())}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
+                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
+              : `<div class="carry">Not your bank balance</div>`)
+            : carry.first
             ? (startBalanceSet()
               ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
               : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
