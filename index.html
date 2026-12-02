@@ -78,6 +78,14 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .nav a.active{color:var(--text)}
 .nav a.active svg{color:var(--green)}
 .nav a.desk-only{display:none}
+/* phone bar: Home, Activity | + | Clients, Loans, Settings. Both sides get the same width, so + stays in the middle */
+@media (max-width:899px){
+  .nav{padding-left:6px;padding-right:6px}
+  .nav a{flex:3 1 0;width:auto;min-width:0;white-space:nowrap}
+  .nav .fab~a{flex-grow:2}
+  .nav .fab{flex-shrink:0}
+}
+@media (max-width:340px){ .nav a{font-size:10px} }
 .fab{width:58px;height:58px;border-radius:20px;background:var(--green);color:#04140A;font-size:30px;font-weight:500;display:grid;place-items:center;margin-top:-26px;box-shadow:0 8px 24px rgba(34,197,94,.35),0 0 0 6px var(--bg)}
 .fab:active{transform:scale(.95)}
 svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -254,6 +262,32 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
   .toast{bottom:28px}
   .cats{grid-template-columns:repeat(5,1fr)}
 }
+
+/* ---------- more categories, balance brought forward, sort out Other ---------- */
+/* category pickers have 23 chips now: 4 columns (each at least as wide as its longest word) fit from about 341px up; 3 below that */
+@media (max-width:340px){ .cats{grid-template-columns:repeat(3,1fr)} }
+.carry{font-size:13px;color:#B9C4D0;margin:-10px 0 14px}
+.carry b{color:var(--text);font-weight:600}
+.carry b.neg{color:var(--red)}
+.lg-btn{width:100%;text-align:left;border-radius:8px}
+.lg-btn .nm{text-decoration:underline dotted var(--faint);text-underline-offset:3px}
+.so-nudge{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:14px;padding:11px 12px;border-radius:12px;background:var(--amber-soft);border:1px solid rgba(245,165,36,.3);font-size:13.5px;text-align:left}
+.so-nudge b{color:var(--amber);font-weight:600;white-space:nowrap}
+.so-top{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;flex-wrap:wrap;margin:14px 0 4px;font-size:13px}
+.so-g{border:1px solid var(--line);background:var(--surface2);border-radius:14px;padding:10px 12px;margin-top:8px}
+.so-h{display:flex;align-items:center;gap:10px}
+.so-h .avatar{width:38px;height:38px;font-size:13px;background:var(--surface)}
+.so-a{display:flex;gap:8px;margin-top:10px}
+.so-a select.input{flex:1;min-width:0;height:40px;font-size:14px;padding-left:10px;background-color:var(--surface);background-position:calc(100% - 20px) 17px,calc(100% - 15px) 17px}
+.so-a .btn{flex-shrink:0;height:40px}
+.so-g .btn:disabled,.so-top .btn:disabled,.so-a select:disabled{opacity:.5}
+.btn-primary.armed{background:var(--amber);color:#1a1205}
+.so-g details{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.so-g summary{cursor:pointer;padding:2px 0}
+.so-e{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
+.so-e span{min-width:0;overflow-wrap:anywhere}
+.so-e b{color:var(--text);font-weight:600;white-space:nowrap}
+.so-more{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -296,7 +330,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
     <button class="fab" onclick="openTx()" aria-label="Add transaction">+</button>
     <a data-view="clients" onclick="go('clients')"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18.6 14.9c1.5.8 2.5 2.4 2.9 5.1"/></svg>Clients</a>
     <a data-view="loans" onclick="go('loans')"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>Loans</a>
-    <a data-view="more" class="desk-only" onclick="go('more')"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+    <a data-view="more" onclick="go('more')"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
     <div class="nav-foot" id="navUser"></div>
   </nav>
 
@@ -325,17 +359,65 @@ const SUPABASE_URL = "https://ceboyaukuxvfymiedpwj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_1bVD9SgAT6G6si8Sg7iDYA_pF5Y63-c";
 // Open the site with ?demo at the end of the link to preview it with sample data (nothing is saved).
 const DEMO = new URLSearchParams(location.search).has("demo");
-const sb = DEMO ? demoClient() : supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+function makeClient(){
+  if(DEMO) return demoClient();
+  try{ if(window.supabase && window.supabase.createClient) return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }catch(e){ console.error(e); }
+  return noAppScreen();
+}
+// supabase-js didn't load (offline, or the CDN is blocked): a clear message with Retry instead of an empty dark page.
+// The stand-in client never answers, so nothing else starts behind the message.
+function noAppScreen(){
+  const d = document.createElement("div"); d.className = "auth"; d.id = "loadFail";
+  d.innerHTML = `<div class="auth-card"><div class="logo">₹</div><h2>Couldn't load the app</h2><p>Check your internet and open it again.</p><button class="btn btn-primary" onclick="location.reload()">Retry</button></div>`;
+  document.body.appendChild(d);
+  const never = () => new Promise(() => {});
+  return { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe(){} } } }), getSession: never }, from: never };
+}
+const sb = makeClient();
+// offline and home-screen use: sw.js keeps the last copy of the app for when there is no network (network first, never your data)
+function registerOfflineCopy(){
+  if(!("serviceWorker" in navigator) || !(location.protocol === "https:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) return false;
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(e => console.warn("Offline copy not set up", e)));
+  return true;
+}
+registerOfflineCopy();
 
 // ---------- categories ----------
 const OUT_CATS = [
   ["Food","🍽️","#F97316"],["Tea/Coffee","☕","#B45309"],["Cigarettes","🚬","#78716C"],["Fuel","⛽","#EAB308"],
   ["Travel","🚕","#06B6D4"],["Shopping","🛍️","#EC4899"],["Medical","💊","#EF4444"],["Bills","🧾","#8B5CF6"],
-  ["EMI/Debt","🏦","#6366F1"],["Camera Gear","📷","#14B8A6"],["Entertainment","🎬","#F43F5E"],["Self Transfer","🔁","#64748B"],
-  ["Other","📦","#94A3B8"]];
+  ["EMI/Debt","🏦","#6366F1"],["Camera Gear","📷","#14B8A6"],["Entertainment","🎬","#F43F5E"],["Groceries","🛒","#65A30D"],
+  ["Rent","🏠","#A855F7"],["Crew & Assistants","👥","#0EA5E9"],["Printing & Albums","🖨️","#D946EF"],["Software & Cloud","☁️","#7DD3FC"],
+  ["Personal Care","💇","#F9A8D4"],["Education","🎓","#FDE047"],["Gifts & Donations","🎁","#FDBA74"],["Cash Withdrawal","🏧","#3B82F6"],
+  ["Sent to People","💸","#FCA5A5"],["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
 const IN_CATS = [
   ["Freelance Payment","💼","#22C55E"],["Salary","💰","#10B981"],["Refund","↩️","#84CC16"],["Family","👪","#F59E0B"],
-  ["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
+  ["Rental Income","🔑","#2DD4BF"],["Interest/Cashback","🪙","#FACC15"],["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
+// keywords for the categories above that guessCategory's own rules don't know yet ([category, [words]], same shape as its rules).
+// Whole words in lower case, letters, digits and single spaces only (a plural "s" / "es" matches too), matched against the note
+// with punctuation turned into spaces, so "ATM/WDL" finds "atm" and "APPLE.COM/BILL" finds "apple com". Sort out Other uses them
+// (extraCatGuess) when guessCategory has no answer; they can join guessCategory's own list as they are.
+// A category only fits one direction: use a rule only when its category is in the list for that type (OUT_CATS / IN_CATS).
+const EXTRA_CAT_RULES = [
+  ["Groceries", ["kirana","grocer","grocery","groceries","vegetable","fruit","milk","dairy","supermarket","super market","dmart","d mart","avenue supermarts",
+    "bigbasket","big basket","blinkit","grofers","zepto","instamart","jiomart","ratnadeep","vijetha","rythu bazar","provision"]],
+  ["Rent", ["house rent","room rent","shop rent","office rent","studio rent","flat rent","monthly rent","rent paid","rent for",
+    "landlord","landlady","paying guest","pg rent","pg","hostel","nobroker"]],
+  ["Cash Withdrawal", ["atm","cash wdl","atm wdl","cash withdrawal","cash withdraw","cash wd","atw","cardless cash"]],
+  ["Personal Care", ["salon","saloon","barber","parlour","parlor","beauty","spa","massage","haircut","hair cut","grooming","green trends","lakme","nykaa","cosmetic"]],
+  ["Education", ["school","college","course","tuition","school fee","college fee","exam fee","semester","university","academy",
+    "udemy","coursera","skillshare","domestika","unacademy","byju"]],
+  ["Gifts & Donations", ["gift","donation","donate","temple","devasthanam","tirumala","iskcon","church","mosque","masjid","dargah","gurudwara","mandir","charity"]],
+  ["Crew & Assistants", ["assistant","asst","crew","second shooter","editor","editing charges","helper","light boy","lightboy","light man","spot boy",
+    "photographer","videographer","cinematographer","drone pilot","drone operator"]],
+  ["Printing & Albums", ["print","printing","printer","album","flex banner","flex print","flex board","banner","lamination","photo lab","photolab","colour lab","color lab",
+    "digital lab","photo frame","photobook","photo book","karizma","canvera","zoomin","xerox","zerox","photostat"]],
+  ["Software & Cloud", ["adobe","lightroom","google one","google storage","google workspace","icloud","apple com","apple media","itunes","canva","dropbox","wetransfer",
+    "microsoft","office 365","capcut","frame io","envato","artlist","epidemic sound","shutterstock","pixieset","godaddy","hostinger","openai","chatgpt"]],
+  ["Sent to People", []],      // a person's name can't be told from a shop's by keywords: picked by hand (Sort out Other)
+  ["Rental Income", ["rental income","rent received","gear rent","camera rent","lens rent","equipment rent","hire charges"]],
+  ["Interest/Cashback", ["interest","int pd","int cr","sb int","cashback","cash back","reward","dividend"]],
+];
 const PAY_TYPES = ["Advance","Partial","Final","Full","Other"];
 const NOT_COUNTED = "Self Transfer";   // moving money between your own accounts is not income or spending
 function catMeta(name, type){
@@ -382,12 +464,14 @@ function toast(msg){
   const el = $("toast"); el.textContent = msg; el.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 2600);
 }
-// two-tap delete: the first tap arms the button, the second tap within 3 s runs it
+// two-tap delete: the first tap arms the button, the second tap within 3 s runs it, once: the button disarms
+// as it starts and stays disabled until it has finished, so a quick third tap can't run it again
 function armThen(btn, fn){
-  if(btn.dataset.armed){ fn(); return; }
+  if(btn.dataset.armed){ btn._disarm(); btn.disabled = true; (async () => fn())().finally(() => { btn.disabled = false; }); return; }
   btn.dataset.armed = "1"; const old = btn.textContent;
   btn.textContent = "Tap again to delete"; btn.classList.add("armed");
-  setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; btn.classList.remove("armed"); }, 3000);
+  const t = setTimeout(() => btn._disarm(), 3000);
+  btn._disarm = () => { clearTimeout(t); delete btn.dataset.armed; btn.textContent = old; btn.classList.remove("armed"); };
 }
 
 // ---------- navigation ----------
@@ -459,17 +543,21 @@ async function setNewPassword(){
 }
 async function onLoggedIn(user){
   currentUser = user;
+  const gen = sessionGen;
   $("authScreen").classList.add("hidden"); $("resetScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
   $("navUser").textContent = user.email || "";
   $("demoBar").classList.toggle("hidden", !DEMO);
+  useSchemaCache();        // the database features found last time, until detectSchema has checked them again
   // a link ending in #activity, #clients, #debts, #more or #import opens that screen; #add opens the add sheet
   const h = location.hash.slice(1);
   go(["activity","clients","loans","more","import"].includes(h) ? h : "home");
+  refreshedAt = Date.now();
   const loading = trackLoad(Promise.all([loadClients(), loadOwes(), loadTx(), detectSchema(), loadInbox()]));
   // a bank SMS link: show the payment sheet straight away; your data loads behind it
   if(h.startsWith("sms=")) openSmsFromHash();
-  await loading;
+  try{ await loading; }catch(e){ console.error(e); }
+  if(gen !== sessionGen) return;                 // logged out meanwhile
   renderAll();
   if(h === "add" && $("sheetWrap").classList.contains("hidden")) openTx();
   refreshSmsSheet();      // an open SMS sheet: link it to its To review copy, duplicate warning, client
@@ -478,7 +566,7 @@ let sessionGen = 0;   // bumped at logout: loads that started before it are igno
 async function logout(){
   sessionGen++;
   await sb.auth.signOut();
-  currentUser = null; tx = []; clients = []; owes = [];
+  currentUser = null; tx = []; clients = []; owes = []; txLoaded = false;
   inbox = []; hasInbox = false; inboxLoadedAt = 0; smsForm = null; removedAt.clear(); savedInbox.clear(); busyInbox.clear();   // the next login must not show this To review
   $("appScreen").classList.add("hidden"); $("authScreen").classList.remove("hidden");
   $("authEmail").value = ""; $("authPass").value = ""; closeSheet();
@@ -495,26 +583,64 @@ async function logout(){
 })();
 
 // ---------- data ----------
+// Supabase sends at most 1000 rows per request: read page after page by id, each page starting after the last id read
+// (not at a row number), so a row deleted or added meanwhile, here or on another device, never makes an unrelated row
+// slip between two pages. Then sorted oldest first (id breaks ties). Any page failing fails the whole load, so a half
+// list is never shown.
+async function loadAllRows(table, gen){
+  const rows = [];
+  for(let n = 0, last = null; n < 1000; n++){
+    let r;
+    try{ let q = sb.from(table).select("*").order("id", { ascending: true }); if(last !== null) q = q.gt("id", last); r = await q.limit(1000); }
+    catch(e){ r = { error: e }; }
+    if(gen !== sessionGen) return { stale: true };          // logged out meanwhile
+    if(r.error) return { error: r.error };
+    const page = r.data || [];
+    rows.push(...page);
+    if(page.length < 1000){
+      const at = x => { const v = x && x.created_at ? Date.parse(x.created_at) : NaN; return isNaN(v) ? Infinity : v; };   // no date: last
+      return { data: rows.sort((a, b) => (at(a) - at(b)) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0)) };
+    }
+    last = page[page.length - 1].id;
+  }
+  return { error: new Error("Too many rows in " + table) };
+}
+// A reload must not undo what this page did while it was running: a row added, edited or deleted here meanwhile
+// stays that way. Rows not touched here keep the same object (with fresh values), so code holding one stays in step.
+function snapRows(list){ return new Map(list.map(r => [r.id, JSON.stringify(r)])); }
+function mergeLoaded(snap, current, loaded){
+  const cur = new Map(current.map(r => [r.id, r])), out = [], seen = new Set();
+  for(const r of loaded){
+    if(!r || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const c = cur.get(r.id);
+    if(!c){ if(!snap.has(r.id)) out.push(r); continue; }                       // gone from this page meanwhile: deleted here
+    out.push(snap.get(r.id) !== JSON.stringify(c) ? c : Object.assign(c, r));   // changed or added here meanwhile: keep it
+  }
+  current.forEach(c => { if(!seen.has(c.id) && !snap.has(c.id)) out.push(c); });   // added here, not in the load yet
+  return out;
+}
+let txLoaded = false;   // your transactions loaded at least once since login (the import's "Already in your app" check needs them)
 async function loadTx(){
-  const gen = sessionGen;
-  const { data, error } = await sb.from("transactions").select("*").order("created_at", { ascending: true });
-  if(gen !== sessionGen) return;                 // logged out meanwhile
-  if(error){ toast("Couldn't load transactions"); console.error(error); return; }
-  tx = data || [];
+  const gen = sessionGen, snap = snapRows(tx);
+  const r = await loadAllRows("transactions", gen);
+  if(gen !== sessionGen || r.stale) return;     // logged out meanwhile
+  if(r.error){ toast("Couldn't load transactions"); console.error(r.error); return; }   // keep the list you already had
+  tx = mergeLoaded(snap, tx, r.data); txLoaded = true;
 }
 async function loadClients(){
-  const gen = sessionGen;
-  const { data, error } = await sb.from("clients").select("*").order("created_at", { ascending: true });
-  if(gen !== sessionGen) return;                 // logged out meanwhile
-  if(error){ console.error(error); return; }
-  clients = data || [];
+  const gen = sessionGen, snap = snapRows(clients);
+  const r = await loadAllRows("clients", gen);
+  if(gen !== sessionGen || r.stale) return;     // logged out meanwhile
+  if(r.error){ console.error(r.error); return; }
+  clients = mergeLoaded(snap, clients, r.data);
 }
 async function loadOwes(){
-  const gen = sessionGen;
-  const { data, error } = await sb.from("debts").select("*").order("created_at", { ascending: true });
-  if(gen !== sessionGen) return;                 // logged out meanwhile
-  if(error){ console.error(error); return; }
-  owes = data || [];
+  const gen = sessionGen, snap = snapRows(owes);
+  const r = await loadAllRows("debts", gen);
+  if(gen !== sessionGen || r.stale) return;     // logged out meanwhile
+  if(r.error){ console.error(r.error); return; }
+  owes = mergeLoaded(snap, owes, r.data);
 }
 // The EMI details (type, monthly EMI, due day) and the link from a payment to its loan need two small
 // database additions (see supabase/loans.sql). Until they are added, loans work with name, total and paid only.
@@ -528,22 +654,44 @@ function trackLoad(p){
   all.then(() => { if(dataReady === all){ dataSettled = true; refreshSmsSheet(); } });
   return p;
 }
-async function detectSchema(){
-  const [a, b, c] = await Promise.all([
-    sb.from("debts").select("kind,emi_amount,due_day").limit(1),
-    sb.from("transactions").select("debt_id").limit(1),
-    sb.from("transactions").select("import_batch,needs_review").limit(1)]);
-  hasLoanCols = !a.error; hasDebtLink = !b.error; hasImportCols = !c.error;
+// a column or table that is really missing (Postgres 42703 / 42P01, PostgREST PGRST204 / PGRST205), not a network blip
+function isMissingSchema(error){
+  return !!error && (["42703", "42P01", "PGRST204", "PGRST205"].includes(error.code) || /does not exist|could not find .* (column|table)/i.test(error.message || ""));
 }
-// inserts/updates that set the transaction date (created_at); retries without it if the database refuses that column
+// what was found last time, per user, so a blip at startup doesn't switch features off: { hasLoanCols, hasDebtLink, hasImportCols, hasInbox }
+function schemaKey(){ return "nf_schema_" + (currentUser ? currentUser.id : ""); }
+function readSchemaCache(){ try{ return JSON.parse(localStorage.getItem(schemaKey()) || "{}") || {}; }catch(e){ return {}; } }
+function saveSchemaCache(v){ try{ localStorage.setItem(schemaKey(), JSON.stringify({ ...readSchemaCache(), ...v })); }catch(e){} }
+function useSchemaCache(){
+  const c = readSchemaCache();
+  hasLoanCols = c.hasLoanCols !== false; hasDebtLink = c.hasDebtLink !== false; hasImportCols = c.hasImportCols !== false; hasInbox = c.hasInbox !== false;
+}
+async function detectSchema(){
+  const gen = sessionGen, names = ["hasLoanCols", "hasDebtLink", "hasImportCols"];
+  const probes = [() => sb.from("debts").select("kind,emi_amount,due_day").limit(1),
+                  () => sb.from("transactions").select("debt_id").limit(1),
+                  () => sb.from("transactions").select("import_batch,needs_review").limit(1)];
+  const run = p => Promise.resolve().then(p).catch(e => ({ error: e || {} }));
+  const unsure = r => !!r.error && !isMissingSchema(r.error);
+  let res = await Promise.all(probes.map(run));
+  if(gen !== sessionGen) return;                 // logged out meanwhile
+  if(res.some(unsure)){                          // offline or a blip: one more try before deciding
+    await new Promise(ok => setTimeout(ok, 1500));
+    if(gen !== sessionGen) return;
+    res = await Promise.all(res.map((r, i) => unsure(r) ? run(probes[i]) : r));
+    if(gen !== sessionGen) return;
+  }
+  const saved = readSchemaCache(), known = {};
+  res.forEach((r, i) => { if(!unsure(r)) known[names[i]] = !r.error; });
+  // still failing: the last known value, else on (a missing column then fails a save loudly instead of mis-linking it)
+  [hasLoanCols, hasDebtLink, hasImportCols] = names.map(n => n in known ? known[n] : saved[n] !== false);
+  saveSchemaCache(known);
+}
+// inserts/updates that set the transaction date (created_at). If the database refuses the date, the real error comes
+// back to the caller: it never retries without the date, which would quietly save the entry as "now"
 async function writeTx(op, row, id){
   const run = r => op === "insert" ? sb.from("transactions").insert(r).select() : sb.from("transactions").update(r).eq("id", id).select();
-  let res = await run(row);
-  if(res.error && /created_at/i.test(res.error.message || "")){
-    const r2 = Array.isArray(row) ? row.map(({ created_at, ...x }) => x) : (({ created_at, ...x }) => x)(row);
-    res = await run(r2);
-  }
-  return res;
+  return await run(row);
 }
 
 // ======================================================
@@ -554,9 +702,22 @@ function monthTotals(y, m){
   tx.forEach(t => { if(!inMonth(t, y, m) || !counted(t)) return; if(t.type === "Income") inc += Number(t.amt); else out += Number(t.amt); });
   return { inc, out };
 }
+// money left over from every earlier month: all counted money in minus money out dated before the 1st of (y, m).
+// One pass over tx; n = how many counted entries are that old (0 means there is nothing to bring forward).
+function carryBefore(y, m){
+  const start = new Date(y, m, 1).getTime(); let sum = 0, n = 0;
+  for(const t of tx){
+    if(!counted(t)) continue;
+    const d = txDate(t).getTime(); if(!(d < start)) continue;       // this month or later (or no valid date)
+    sum += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); n++;
+  }
+  return { sum: Math.round(sum * 100) / 100, n };
+}
+function balanceBefore(y, m){ return carryBefore(y, m).sum; }
 function renderHome(){
   const { inc, out } = monthTotals(month.y, month.m);
-  const bal = inc - out;
+  const carry = carryBefore(month.y, month.m);
+  const bal = Math.round((carry.sum + inc - out) * 100) / 100;     // closing balance of the month on screen
   const todayKey = ymd(new Date());
   const spentToday = tx.filter(t => t.type !== "Income" && counted(t) && ymd(txDate(t)) === todayKey).reduce((s,t) => s + Number(t.amt), 0);
   const recent = tx.filter(confirmed).sort((a,b) => txDate(b) - txDate(a)).slice(0, 6);
@@ -574,8 +735,9 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="label">Balance this month</div>
+          <div class="label">${isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
           <div class="big ${bal < 0 ? "neg" : ""}">${moneySigned(bal)}</div>
+          ${carry.sum || carry.n ? `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b></div>` : ""}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${money(inc)}</b></div>
             <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${money(out)}</b></div>
@@ -585,6 +747,7 @@ function renderHome(){
         <div class="card">
           <div class="card-h"><h3>Where your money went</h3><span class="muted" style="font-size:13px">${esc(monthName(month.y, month.m, true))}</span></div>
           ${donutHtml()}
+          ${otherNudgeHtml()}
         </div>
         <div class="card">
           <div class="card-h"><h3>Last 6 months</h3><div class="keys"><span><i class="dot in"></i>In</span><span><i class="dot out"></i>Out</span></div></div>
@@ -625,13 +788,216 @@ function donutHtml(){
   }).join("");
   const legend = rows.map(([name, v]) => {
     const col = name === "More" ? "#475569" : catMeta(name).color;
-    return `<div class="lg"><i class="sw" style="background:${col}"></i><span class="nm">${esc(name)}</span><b>${money(v)}</b><span class="pc">${Math.round(v / total * 100)}%</span></div>`;
+    const cells = `<i class="sw" style="background:${col}"></i><span class="nm">${esc(name)}${name === "Other" ? " ›" : ""}</span><b>${money(v)}</b><span class="pc">${Math.round(v / total * 100)}%</span>`;
+    return name === "Other" ? `<button class="lg lg-btn" onclick="openSortOther()" aria-label="Sort out Other">${cells}</button>` : `<div class="lg">${cells}</div>`;
   }).join("");
   return `<div class="donut-wrap">
     <svg class="donut" viewBox="0 0 128 128"><circle r="${R}" cx="64" cy="64" fill="none" stroke="#18202B" stroke-width="16"/>${segs}
       <text x="64" y="60" text-anchor="middle" fill="#8C98A8" font-size="10">Spent</text>
       <text x="64" y="76" text-anchor="middle" fill="#E9EEF4" font-size="14" font-weight="700">${esc(money(total))}</text></svg>
     <div class="legend">${legend}</div></div>`;
+}
+// ---------- sort out "Other": pick one category per payee ----------
+// under the donut when "Other" hides a big part of the spending (over 15% this month, or 10+ entries in all)
+function otherNudgeHtml(){
+  let other = 0, spent = 0, all = 0;
+  for(const t of tx){
+    if(t.cat === "Other" && !t.needs_review) all++;                        // held in To review: sorted out there
+    if(t.type === "Income" || !counted(t) || !inMonth(t, month.y, month.m)) continue;
+    spent += Number(t.amt) || 0; if(t.cat === "Other") other += Number(t.amt) || 0;
+  }
+  if(!(spent > 0 && other / spent > 0.15) && all < 10) return "";
+  const text = other ? `${money(other)} in Other ${isCurrentMonth() ? "this month" : "in " + monthName(month.y, month.m, true)}` : `${all} entries in Other`;
+  return `<button class="so-nudge" onclick="openSortOther()"><span>📦 ${esc(text)}</span><b>Sort it out ›</b></button>`;
+}
+// the payee part of a note: "Jameel Pan Sho · UPI" → "jameel pan sho" (punctuation as spaces; Telugu / Hindi vowel signs kept)
+function payeeName(note){
+  return String(note || "").split(" · ")[0].toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+}
+// notes the app writes when there was no text: they don't name a payee, so each such entry is listed on its own
+const NO_PAYEE = /^(no description|no note|imported from statement|imported transaction|from bank sms|statement entry)$/;
+// every saved "Other" entry, one group per payee and direction (money out / money in), biggest total first.
+// Entries group by their whole payee name. Banks cut names at about 14 letters, so a bank note's name of 13-15 letters
+// ("jameel pan sho") joins the longer name it starts ("jameel pan shop"), but only when exactly one payee fits.
+function otherGroups(){
+  const names = new Map(), rows = [];
+  for(const t of tx){
+    if(t.cat !== "Other" || t.needs_review) continue;                      // held in To review: sorted out there
+    const type = t.type === "Income" ? "Income" : "Expense", name = payeeName(t.note);
+    if(!name || NO_PAYEE.test(name)){ rows.push([t, type, type + "|#" + t.id]); continue; }
+    const id = type + "|" + name;
+    let n = names.get(id); if(!n){ n = { id, type, name, cut: false }; names.set(id, n); }
+    if(/ · /.test(t.note || "") || t.import_batch) n.cut = true;           // from a bank: the name may have been cut
+    rows.push([t, type, id]);
+  }
+  const root = new Map(), byLen = [...names.values()].sort((a, b) => b.name.length - a.name.length);
+  for(const n of byLen){                                                   // longest first, so a chain of cuts ends at the full name
+    let to = n.id;
+    if(n.cut && n.name.length >= 13 && n.name.length <= 15){
+      const fits = new Set(byLen.filter(m => m.type === n.type && m.name.length > n.name.length && m.name.startsWith(n.name)).map(m => root.get(m.id)));
+      if(fits.size === 1) to = [...fits][0];
+    }
+    root.set(n.id, to);
+  }
+  const map = new Map();
+  for(const [t, type, id] of rows){
+    const key = root.get(id) || id, part = String(t.note || "").split(" · ")[0].trim();
+    let g = map.get(key);
+    if(!g){ g = { key, type, first: t, name: "", names: new Set(), notes: new Set(), items: [], total: 0 }; map.set(key, g); }
+    if(!g.name && id === key) g.name = titleCase(part) || "No note";      // shown as the payee: the full name, not a cut one
+    g.names.add(id); g.notes.add(t.note || "");
+    g.items.push(t); g.total += Number(t.amt) || 0;
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}
+// EXTRA_CAT_RULES on their own: the first category whose word is in the note and fits this direction, or ""
+function extraCatGuess(desc, type){
+  const rules = extraCatGuess.rules || (extraCatGuess.rules = EXTRA_CAT_RULES.map(([cat, words]) =>
+    [cat, words.map(w => new RegExp("(?:^| )" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:e?s)?(?= |$)"))]));
+  const ok = (type === "Income" ? IN_CATS : OUT_CATS).map(c => c[0]);
+  const d = String(desc || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  for(const [cat, res] of rules) if(ok.includes(cat) && res.some(re => re.test(d))) return cat;
+  return "";
+}
+// the category the app would give this payee: a real match that fits the group's direction, and the same for every
+// different note in the group (two shops whose names start alike never share a suggestion); "" if not
+function otherSuggest(g){
+  const list = g.type === "Income" ? IN_CATS : OUT_CATS, plain = guessCategory("", g.type);   // plain: the default, not a match
+  let sug = null;
+  for(const note of g.notes){
+    let s = guessCategory(note, g.type);
+    if(!s || s === "Other" || s === plain || !list.some(c => c[0] === s)) s = extraCatGuess(note, g.type);
+    if(!s || (sug !== null && s !== sug)) return "";
+    sug = s;
+  }
+  return sug || "";
+}
+const sortOther = { picks: new Map(), busy: new Set(), all: false, shown: 40, open: new Set() };
+function openSortOther(){
+  sortOther.shown = 40; sortOther.open.clear();
+  openSheet(`
+    <div class="sheet-h"><h2>Sort out Other</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13px">Pick a category for each payee: all of that payee's entries in Other move to it.</div>
+    <div id="soTop"></div>
+    <div id="soList"></div>`);
+  paintSortOther();
+}
+function sortOtherPick(g, sug){ return sortOther.picks.has(g.key) ? sortOther.picks.get(g.key) : sug; }
+function paintSortOther(onlyTop){
+  const top = $("soTop"), el = $("soList");
+  if(!top || !el || $("sheetWrap").classList.contains("hidden")) return;      // closed, or another sheet is open
+  const st = sortOther, groups = otherGroups(), sugs = new Map(groups.map(g => [g.key, otherSuggest(g)]));
+  if(!groups.length){ top.innerHTML = ""; el.innerHTML = emptyHtml("🎉", "Nothing left in Other. Every entry has a category."); return; }
+  const ready = groups.filter(g => { const p = sortOtherPick(g, sugs.get(g.key)); return sugs.get(g.key) && p && p !== "Other"; });
+  const n = groups.reduce((s, g) => s + g.items.length, 0);
+  const outT = groups.filter(g => g.type !== "Income").reduce((s, g) => s + g.total, 0), inT = groups.filter(g => g.type === "Income").reduce((s, g) => s + g.total, 0);
+  top.innerHTML = `<div class="so-top"><span class="muted">${n} entr${n === 1 ? "y" : "ies"} · ${groups.length} payee${groups.length === 1 ? "" : "s"}${outT ? " · " + money(outT) + " out" : ""}${inT ? " · " + money(inT) + " in" : ""}</span>
+    ${ready.length ? `<button class="btn btn-primary btn-sm" ${st.all ? "disabled" : ""} onclick="applyAllOther(this)">${st.all ? "Saving…" : `Apply all suggestions (${ready.length})`}</button>` : ""}</div>`;
+  if(onlyTop) return;
+  const shown = groups.slice(0, st.shown), more = groups.length - shown.length;
+  el.innerHTML = shown.map(g => sortOtherGroupHtml(g, sugs.get(g.key))).join("")
+    + (more ? `<button class="btn btn-soft btn-sm so-more" onclick="sortOther.shown += 40; paintSortOther()">Show ${Math.min(40, more)} more payee${more === 1 ? "" : "s"}</button>` : "");
+}
+function sortOtherGroupHtml(g, sug){
+  const st = sortOther, k = esc(JSON.stringify(g.key)), isIn = g.type === "Income";
+  const pick = sortOtherPick(g, sug), saving = st.busy.has(g.key), off = saving || st.all;
+  const list = (isIn ? IN_CATS : OUT_CATS).filter(c => c[0] !== "Other");
+  const items = g.items.slice().sort((a, b) => txDate(b) - txDate(a)), cnt = items.length, alt = g.names.size - 1;
+  const date = t => txDate(t).toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" });
+  return `<div class="so-g">
+    <div class="so-h"><span class="avatar">${initials(g.name)}</span>
+      <span class="tx-main"><span class="tx-title">${esc(g.name)}</span>
+        <span class="tx-sub">${cnt} entr${cnt === 1 ? "y" : "ies"}${alt ? ` · +${alt} other name${alt === 1 ? "" : "s"}` : ""} · ${isIn ? "money in" : "money out"} · last ${esc(dayLabel(txDate(items[0])))}</span></span>
+      <span class="tx-amt ${isIn ? "in" : "out"}">${isIn ? "+" : "−"}${money(g.total)}</span></div>
+    <div class="so-a">
+      <select class="input" aria-label="Category for ${esc(g.name)}" onchange="pickSortOther(${k}, this)" ${off ? "disabled" : ""}>
+        <option value="" ${pick ? "" : "selected"}>Choose a category…</option>
+        ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : ""}</option>`).join("")}</select>
+      <button class="btn btn-primary btn-sm so-apply" ${off || !pick ? "disabled" : ""} onclick="applySortOther(${k})">${saving ? "Saving…" : "Apply"}</button></div>
+    <details ${st.open.has(g.key) ? "open" : ""} ontoggle="sortOther.open[this.open ? 'add' : 'delete'](${k})"><summary>See ${cnt === 1 ? "the entry" : "all " + cnt}</summary>
+      ${items.slice(0, 30).map(t => `<div class="so-e"><span>${esc(date(t))} · ${esc(t.note || "No note")}</span><b>${money(t.amt)}</b></div>`).join("")}
+      ${cnt > 30 ? `<div class="so-e"><span>and ${cnt - 30} more</span></div>` : ""}</details>
+  </div>`;
+}
+function pickSortOther(key, sel){
+  sortOther.picks.set(key, sel.value);
+  const b = sel.closest(".so-g").querySelector(".so-apply");
+  if(b) b.disabled = !sel.value || sortOther.busy.has(key) || sortOther.all;
+  paintSortOther(true);                                                      // "Apply all" counts the picks too
+}
+// moves entries that are still in Other to a category in the database, 100 per request. Returns the ids the database
+// really changed: a row re-sorted on another device meanwhile keeps its category, and a deleted one isn't counted
+async function setTxCat(ids, cat){
+  const done = [];
+  for(let i = 0; i < ids.length; i += 100){
+    const part = ids.slice(i, i + 100), q = sb.from("transactions").update({ cat });
+    if(typeof q.in === "function"){
+      const { data, error } = await q.in("id", part).eq("cat", "Other").select("id");
+      if(error) return { done, error };
+      done.push(...(data || []).map(r => r.id));
+    } else {                                                                 // the ?demo client has no .in(): one at a time
+      for(const id of part){
+        const { data, error } = await sb.from("transactions").update({ cat }).eq("id", id).eq("cat", "Other").select("id");
+        if(error) return { done, error };
+        if(data && data.length) done.push(id);
+      }
+    }
+  }
+  return { done, error: null };
+}
+async function moveOtherGroup(g, cat){
+  let r;
+  try{ r = await setTxCat(g.items.map(t => t.id), cat); }
+  catch(e){ r = { done: [], error: { message: (e && e.message) || "check your connection" } }; }
+  const ids = new Set(r.done);
+  tx.forEach(t => { if(ids.has(t.id)) t.cat = cat; });
+  rememberPicks(g.items.filter(t => ids.has(t.id)), cat);
+  return { n: r.done.length, skipped: r.error ? 0 : g.items.length - r.done.length, error: r.error };
+}
+function movedText(n, where, skipped){
+  return `${n} entr${n === 1 ? "y" : "ies"} moved to ${where}` + (skipped ? ` · ${skipped} no longer in Other (changed elsewhere)` : "");
+}
+async function applySortOther(key){
+  const st = sortOther; if(st.busy.has(key) || st.all) return;
+  const g = otherGroups().find(x => x.key === key); if(!g){ paintSortOther(); return; }
+  const cat = sortOtherPick(g, otherSuggest(g));
+  if(!cat || cat === "Other"){ toast("Pick a category first"); return; }
+  st.busy.add(key); paintSortOther();
+  let r;
+  try{ r = await moveOtherGroup(g, cat); } finally { st.busy.delete(key); }
+  if(!r.error) st.picks.delete(key);
+  renderAll(); paintSortOther();
+  toast(r.error ? "Couldn't save: " + r.error.message + (r.n ? ` (${movedText(r.n, cat)})` : "") : movedText(r.n, cat, r.skipped));
+}
+// two taps, like armThen: the first tap says what will happen, a second tap within 3 s does it
+function armConfirm(btn, text){
+  btn.dataset.armed = "1"; const old = btn.textContent;
+  btn.textContent = text; btn.classList.add("armed");
+  setTimeout(() => { if(!btn.dataset.armed) return; delete btn.dataset.armed; btn.textContent = old; btn.classList.remove("armed"); }, 3000);
+}
+async function applyAllOther(btn){
+  const st = sortOther; if(st.all) return;
+  const todo = [];
+  for(const g of otherGroups()){
+    const sug = otherSuggest(g), cat = sortOtherPick(g, sug);
+    if(sug && cat && cat !== "Other" && !st.busy.has(g.key)) todo.push([g, cat]);
+  }
+  if(!todo.length){ paintSortOther(); return; }
+  const n = todo.reduce((s, [g]) => s + g.items.length, 0);
+  if(!btn.dataset.armed){ armConfirm(btn, `Tap again to move ${n} entr${n === 1 ? "y" : "ies"}`); return; }
+  st.all = true; paintSortOther();
+  let moved = 0, skipped = 0, err = null; const cats = new Set();
+  try{
+    for(const [g, cat] of todo){
+      const r = await moveOtherGroup(g, cat);
+      moved += r.n; skipped += r.skipped; if(r.n) cats.add(cat);
+      if(r.error){ err = r.error; break; }
+      st.picks.delete(g.key); paintSortOther();
+    }
+  } finally { st.all = false; }
+  renderAll(); paintSortOther();
+  const where = cats.size === 1 ? [...cats][0] : cats.size + " categories";
+  toast(err ? "Couldn't save: " + err.message + (moved ? ` (${movedText(moved, where)})` : "") : movedText(moved, where, skipped));
 }
 function barsHtml(){
   const months = [];
@@ -651,7 +1017,7 @@ function emptyHtml(e, text){ return `<div class="empty"><div class="e">${e}</div
 // mode: "time" inside day groups (Activity), "day" for Recent (Today / Yesterday / 21 Nov), "date" for loan history
 // which bank a transaction came from, read from its note ("… · Kotak", "… · Union"), shown as a small coloured badge
 const BANKS = [["Kotak", /\bkotak\b/i, "#ED1C24"], ["Union", /\bunion\b/i, "#3B82F6"], ["SBI", /\b(sbi|state bank)\b/i, "#22A7F0"],
-  ["HDFC", /\bhdfc bank\b/i, "#6366F1"], ["ICICI", /\bicici bank\b/i, "#F59E0B"], ["Axis", /\baxis bank\b/i, "#A855F7"]];
+  ["HDFC", /\bhdfc\b/i, "#6366F1"], ["ICICI", /\bicici\b/i, "#F59E0B"], ["Axis", /\baxis\b/i, "#A855F7"]];
 const IFSC_BANKS = { KKBK: "Kotak", UBIN: "Union", SBIN: "SBI", HDFC: "HDFC", ICIC: "ICICI", UTIB: "Axis" };
 function statementBank(lines){
   const text = lines.join(" \n ");
@@ -663,26 +1029,50 @@ function statementBank(lines){
 }
 // the account holder's name: the line just above "Account No." (Kotak, Union and most banks print it there)
 function statementHolder(lines){
+  // a person's name: 2+ words, letters only, not a heading / address line ("Name of Branch", "MG Road Colony")
+  const ok = s => /^[A-Za-z][A-Za-z .]{3,40}$/.test(s) && s.split(" ").length >= 2
+    && !/\b(of|the|and|for|bank|branch|account|statement|address|ifsc|micr|period|date|customer|nominee|holder|joint|savings|current|type|details|summary|india|limited|ltd|pvt|road|street|nagar|colony)\b/i.test(s);
+  const title = /^(?:MRS|MR|MISS|MS|SMT|SHRI)(?:\.\s*|\s+)/i;
   for(const l of lines.slice(0, 80)){
-    const x = l.replace(/\s+/g, " ").trim().match(/^(?:account name|account holder(?: name)?|customer name|name)\s*:?\s+(?:MR\.?|MRS\.?|MS\.?|MISS)?\s*([A-Za-z][A-Za-z .]{3,40})$/i);
-    if(x && x[1].trim().split(" ").length >= 2) return x[1].trim();
+    const x = l.replace(/\s+/g, " ").trim().match(/^(?:account name|account holder(?: name)?|customer name|name)\s*:?\s+([A-Za-z][A-Za-z .]{3,50})$/i);
+    const name = x ? x[1].replace(title, "").trim() : "";
+    if(name && ok(name)) return name;
   }
   for(let i = 1; i < Math.min(lines.length, 400); i++){
     if(/^account\s*(no|number)\b/i.test(lines[i].trim())){
-      const name = lines[i - 1].replace(/\s+/g, " ").trim();
-      if(/^[A-Za-z][A-Za-z .]{3,40}$/.test(name) && name.split(" ").length >= 2) return name;
+      const name = lines[i - 1].replace(/\s+/g, " ").trim().replace(title, "");
+      if(ok(name)) return name;
     }
   }
   return "";
 }
-// "Dangeti Nitish · UPI" vs holder "DANGETI NITISH" (word order or a cut-off last word allowed)
-function sameName(desc, holder){
-  const words = s => String(s).toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(w => w.length > 1);
-  const h = words(holder), d = words(String(desc).split(" · ")[0]);
+// "Dangeti Nitish · UPI", "NITISH D", "D Nitish", "Dangeti Nitis" (cut off) vs holder "DANGETI NITISH": any word order,
+// a payee initial and a cut-off word allowed; every payee word must be one of the holder's, at least one in full, and every
+// holder word must be there too unless it's an initial or the bank cut the payee name short (~14 characters).
+// A holder initial only matches the same initial: holder "D NITISH" can't tell "Dangeti" from "Das", so "Nitish Das" is
+// not you. strict: no initial may stand for a whole word either ("N Dangeti" may be family), for saving without asking
+function sameName(desc, holder, strict){
+  const words = s => String(s || "").toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(w => w && !/^(mr|mrs|ms|miss|smt|shri)$/.test(w));
+  const raw = String(desc || "").split(" · ")[0].trim(), h = words(holder), d = words(raw);
   if(h.length < 2 || d.length < 2) return false;
-  return d.every(w => h.some(x => x === w || (x.startsWith(w) && w.length >= 3))) && d.length >= Math.min(2, h.length);
+  const cut = raw.length >= 13;                                            // banks cut payee names at ~14 characters
+  const fit = (w, x) => w === x ? 3 : (w.length >= 3 || (cut && w.length === 2 && w === d[d.length - 1])) && x.startsWith(w) ? 2
+    : !strict && w.length === 1 && w[0] === x[0] ? 1 : 0;
+  const used = h.map(() => false); let full = 0;
+  for(const w of [...d].sort((a, b) => b.length - a.length)){             // whole words first, then initials
+    let best = -1, score = 0;
+    h.forEach((x, j) => { const s = used[j] ? 0 : fit(w, x); if(s > score){ score = s; best = j; } });
+    if(best < 0) return false;
+    used[best] = true; if(score >= 2 && w.length >= 3) full++;
+  }
+  return full > 0 && h.every((x, j) => used[j] || x.length === 1 || cut);
 }
-function bankOf(text){ const b = BANKS.find(([, re]) => re.test(String(text || ""))); return b ? b[0] : ""; }
+// the bank an import / SMS appended last ("Kotak Securities · NEFT · Union" is Union) wins over a bank named in the payee
+function bankOf(text){
+  const s = String(text || ""), last = s.split(" · ").pop().trim();
+  const b = BANKS.find(([name]) => name.toLowerCase() === last.toLowerCase()) || BANKS.find(([, re]) => re.test(last)) || BANKS.find(([, re]) => re.test(s));
+  return b ? b[0] : "";
+}
 function bankBadge(name){
   const b = BANKS.find(x => x[0] === name); if(!b) return "";
   return `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:7px;font-size:11px;font-weight:600;vertical-align:1px;color:${b[2]};background:${b[2]}22">${esc(b[0])}</span>`;
@@ -775,7 +1165,7 @@ function setTxType(type){
   paintTxForm();
 }
 async function saveTx(){
-  const f = txForm;
+  const f = txForm; if(!f || f.saving) return;          // a double tap or a second Enter must not save it twice
   const amt = parseFloat(String($("txAmt").value).replace(/[^\d.]/g, ""));
   if(!amt || amt <= 0){ toast("Enter an amount"); $("txAmt").focus(); return; }
   if(!f.cat){ toast("Pick a category"); return; }
@@ -787,26 +1177,40 @@ async function saveTx(){
     const [y, m, d] = dv.split("-").map(Number);
     row.created_at = (dv === ymd(new Date()) ? new Date() : new Date(y, m - 1, d, 12, 0, 0)).toISOString();
   }
-  $("txSave").disabled = true;
-  const old = f.id ? tx.find(x => x.id === f.id) : null, oldAmt = old ? Number(old.amt) : 0;
-  let res;
-  if(f.id) res = await writeTx("update", row, f.id);
-  else res = await writeTx("insert", { ...row, user_id: currentUser.id });
-  $("txSave").disabled = false;
-  if(res.error){ toast("Couldn't save: " + res.error.message); return; }
-  if(f.id){ const i = tx.findIndex(x => x.id === f.id); if(i >= 0) tx[i] = res.data[0]; }
-  else tx.push(res.data[0]);
-  if(old && old.debt_id && amt !== oldAmt) await adjustLoanPaid(old.debt_id, amt - oldAmt);
-  closeSheet(); renderAll();
-  toast(f.id ? "Saved" : (isInc ? "Money in added · " : "Money out added · ") + money(amt));
+  const btn = $("txSave"); f.saving = true; if(btn) btn.disabled = true;
+  try{
+    const old = f.id ? tx.find(x => x.id === f.id) : null, oldAmt = old ? Number(old.amt) : 0;
+    let res;
+    if(f.id) res = await writeTx("update", row, f.id);
+    else res = await writeTx("insert", { ...row, user_id: currentUser.id });
+    if(res.error){ toast("Couldn't save: " + res.error.message); return; }
+    if(f.id && !(res.data && res.data[0])){                // no row came back: it was deleted on another device
+      tx = tx.filter(x => x.id !== f.id);
+      if($("txSave") === btn) closeSheet();
+      renderAll(); toast("This entry was deleted on another device"); return;
+    }
+    if(f.id){ const i = tx.findIndex(x => x.id === f.id); if(i >= 0) tx[i] = res.data[0]; else tx.push(res.data[0]); }
+    else tx.push(res.data[0]);
+    if(!old || old.cat !== row.cat) rememberPicks([row], row.cat);   // you chose this category yourself
+    const loanOk = old && old.debt_id && amt !== oldAmt ? await adjustLoanPaid(old.debt_id, amt - oldAmt) !== false : true;
+    if($("txSave") === btn) closeSheet();                  // never close another sheet opened while this one was saving
+    renderAll();
+    toast(f.id ? (loanOk ? "Saved" : "Saved, but the loan's paid amount didn't update: check it in Loans") : (isInc ? "Money in added · " : "Money out added · ") + money(amt));
+  } finally { f.saving = false; if(btn) btn.disabled = false; }
 }
+const deletingTx = new Set();   // transaction ids being deleted right now: another tap must not delete (and move the loan) twice
 async function deleteTx(id){
-  const t = tx.find(x => x.id === id);
-  const { error } = await sb.from("transactions").delete().eq("id", id);
-  if(error){ toast("Couldn't delete: " + error.message); return; }
-  tx = tx.filter(x => x.id !== id);
-  if(t && t.debt_id) await adjustLoanPaid(t.debt_id, -Number(t.amt));
-  closeSheet(); renderAll(); toast(t && t.debt_id ? "Payment deleted · loan balance updated" : "Transaction deleted");
+  if(deletingTx.has(id)) return;
+  deletingTx.add(id);
+  try{
+    const t = tx.find(x => x.id === id);
+    const { error } = await sb.from("transactions").delete().eq("id", id);
+    if(error){ toast("Couldn't delete: " + error.message); return; }
+    tx = tx.filter(x => x.id !== id);
+    const loanOk = t && t.debt_id ? await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false : true;
+    closeSheet(); renderAll();
+    toast(!(t && t.debt_id) ? "Transaction deleted" : loanOk ? "Payment deleted · loan balance updated" : "Payment deleted, but the loan's paid amount didn't update: check it in Loans");
+  } finally { deletingTx.delete(id); }
 }
 
 // ======================================================
@@ -855,14 +1259,24 @@ function openClient(id){
   if(!c) setTimeout(() => $("cName") && $("cName").focus(), 250);
 }
 async function saveClient(id){
+  // client ids (or "new") being saved right now: a double tap must not add the client twice
+  const busy = saveClient.busy || (saveClient.busy = new Set()), key = id || "new"; if(busy.has(key)) return;
   const name = $("cName").value.trim();
   if(!name){ toast("Enter a name"); return; }
   const row = { name, total_amount: parseFloat($("cTotal").value.replace(/[^\d.]/g, "")) || 0, phone: $("cPhone").value.trim() };
-  const res = id ? await sb.from("clients").update(row).eq("id", id).select()
-                 : await sb.from("clients").insert({ ...row, user_id: currentUser.id }).select();
-  if(res.error){ toast("Couldn't save: " + res.error.message); return; }
-  if(id){ const i = clients.findIndex(x => x.id === id); clients[i] = res.data[0]; } else clients.push(res.data[0]);
-  closeSheet(); renderAll(); toast(id ? "Client saved" : "Client added");
+  busy.add(key);
+  try{
+    const res = id ? await sb.from("clients").update(row).eq("id", id).select()
+                   : await sb.from("clients").insert({ ...row, user_id: currentUser.id }).select();
+    if(res.error){ toast("Couldn't save: " + res.error.message); return; }
+    if(id && !(res.data && res.data[0])){                  // no row came back: it was deleted on another device
+      clients = clients.filter(c => c.id !== id);
+      tx.forEach(t => { if(t.client_id === id) t.client_id = null; });
+      closeSheet(); renderAll(); toast("This client was deleted on another device"); return;
+    }
+    if(id){ const i = clients.findIndex(x => x.id === id); if(i >= 0) clients[i] = res.data[0]; else clients.push(res.data[0]); } else clients.push(res.data[0]);
+    closeSheet(); renderAll(); toast(id ? "Client saved" : "Client added");
+  } finally { busy.delete(key); }
 }
 async function deleteClient(id){
   const { error } = await sb.from("clients").delete().eq("id", id);
@@ -938,13 +1352,13 @@ function renderLoans(){
         <div class="stat"><div class="k">Paid this month</div><b class="paid">${money(paidMonth)}</b></div>
       </div>
     </div>
-    ${!hasLoanCols ? `<div class="demo-bar">Monthly EMI and due dates switch on after a one-time database update.</div>` : ""}
+    ${!hasLoanCols ? `<div class="demo-bar">Monthly EMI and due dates switch on after a one-time database update (supabase/loans.sql).</div>` : ""}
     ${open.length ? `<div class="clients-grid">${open.map(loanCard).join("")}</div>`
       : `<div class="card">${emptyHtml("🎉", owes.length ? "Everything is paid off." : "No loans or EMIs yet. Add one to see what's left to pay.")}<button class="btn btn-soft" onclick="openLoan()">Add a loan or EMI</button></div>`}
     ${closed.length ? `<div class="section-t">Paid off</div><div class="list">${closed.map(o => `<button class="li" onclick="openLoanDetail('${esc(o.id)}')"><span class="ico">${loanKind(o)[1]}</span><span class="t"><b>${esc(o.name)}</b><small>${money(o.total_amount)} cleared</small></span><span class="chev">›</span></button>`).join("")}</div>` : ""}`;
 }
 function loanCard(o){
-  const total = Number(o.total_amount), paid = Number(o.paid_amount), left = loanLeft(o);
+  const total = Number(o.total_amount), paid = Math.max(0, Math.min(Number(o.paid_amount), total)), left = loanLeft(o);   // the stored paid amount can pass the total; shown capped
   const pct = total > 0 ? Math.min(100, Math.round(paid / total * 100)) : 0;
   const emi = hasLoanCols ? Number(o.emi_amount) || 0 : 0;
   const nd = nextDue(o), k = loanKind(o);
@@ -996,7 +1410,12 @@ function paintKinds(){
   $("lKinds").innerHTML = LOAN_KINDS.map(([k, ic]) => `<button class="chip ${loanForm.kind === k ? "on" : ""}" onclick="loanForm.kind='${k}';paintKinds()">${ic} ${k}</button>`).join("");
 }
 async function saveLoan(id){
-  const name = $("lName").value.trim(), total = num($("lTotal").value), paid = Math.min(num($("lPaid").value), total);
+  // loan ids (or "new") being saved right now: a double tap must not add the loan twice
+  const busy = saveLoan.busy || (saveLoan.busy = new Set()), key = id || "new"; if(busy.has(key)) return;
+  const name = $("lName").value.trim(), total = num($("lTotal").value), paidIn = num($("lPaid").value), was = id ? owes.find(x => x.id === id) : null;
+  // "Already paid" left as it was keeps the stored amount, even above the total (SMS and statement payments can go past
+  // it), so editing a loan never quietly lowers it and deleting one of those payments still lands where it started
+  const paid = was && Math.abs(paidIn - (Number(was.paid_amount) || 0)) < 0.005 ? Number(was.paid_amount) || 0 : Math.min(paidIn, total);
   if(!name || !total){ toast("Enter a name and the total amount"); return; }
   const row = { name, total_amount: total, paid_amount: paid, note: $("lNote").value.trim() };
   if(hasLoanCols){
@@ -1004,11 +1423,19 @@ async function saveLoan(id){
     if(due && (due < 1 || due > 31)){ toast("Due day must be between 1 and 31"); return; }
     Object.assign(row, { kind: loanForm.kind, emi_amount: num($("lEmi").value) || null, due_day: due || null });
   }
-  const res = id ? await sb.from("debts").update(row).eq("id", id).select()
-                 : await sb.from("debts").insert({ ...row, user_id: currentUser.id }).select();
-  if(res.error){ toast("Couldn't save: " + res.error.message); return; }
-  if(id){ const i = owes.findIndex(x => x.id === id); owes[i] = res.data[0]; } else owes.push(res.data[0]);
-  closeSheet(); renderAll(); toast(id ? "Loan saved" : "Loan added");
+  busy.add(key);
+  try{
+    const res = id ? await sb.from("debts").update(row).eq("id", id).select()
+                   : await sb.from("debts").insert({ ...row, user_id: currentUser.id }).select();
+    if(res.error){ toast("Couldn't save: " + res.error.message); return; }
+    if(id && !(res.data && res.data[0])){                  // no row came back: it was deleted on another device
+      owes = owes.filter(o => o.id !== id);
+      tx.forEach(t => { if(t.debt_id === id) t.debt_id = null; });
+      closeSheet(); renderAll(); toast("This loan was deleted on another device"); return;
+    }
+    if(id){ const i = owes.findIndex(x => x.id === id); if(i >= 0) owes[i] = res.data[0]; else owes.push(res.data[0]); } else owes.push(res.data[0]);
+    closeSheet(); renderAll(); toast(id ? "Loan saved" : "Loan added");
+  } finally { busy.delete(key); }
 }
 
 function openPay(id){
@@ -1046,7 +1473,7 @@ async function recordLoanPayment(o, amt, createdAt, extra){
   if(hasDebtLink) row.debt_id = o.id;
   const r = await writeTx("insert", row);
   if(r.error){ toast("Couldn't save: " + r.error.message); return false; }
-  const u = await sb.from("debts").update({ paid_amount: Math.min(Number(o.total_amount), Number(o.paid_amount) + amt) }).eq("id", o.id).select();
+  const u = await sb.from("debts").update({ paid_amount: loanPaidAfter(o, amt) }).eq("id", o.id).select();
   if(u.error){                                        // undo the payment if the loan didn't update
     await sb.from("transactions").delete().eq("id", r.data[0].id);
     toast("Couldn't save: " + u.error.message); return false;
@@ -1054,17 +1481,20 @@ async function recordLoanPayment(o, amt, createdAt, extra){
   tx.push(r.data[0]); Object.assign(o, u.data[0]);
   return true;
 }
-// editing or deleting a payment that belongs to a loan moves the loan's paid amount with it
+// a loan's paid amount after a payment of delta (negative when a payment is edited down or deleted): never below 0 and NOT
+// capped at the total (only what's shown is), so adding a payment and taking it away again always lands where it started
+function loanPaidAfter(o, delta){ return Math.max(0, Math.round(((Number(o.paid_amount) || 0) + (Number(delta) || 0)) * 100) / 100); }
+// editing or deleting a payment that belongs to a loan moves the loan's paid amount with it; true once the loan is updated
 async function adjustLoanPaid(debtId, delta){
-  const o = owes.find(x => x.id === debtId); if(!o || !delta) return;
-  const v = Math.max(0, Math.min(Number(o.total_amount), Number(o.paid_amount) + delta));
-  const { data, error } = await sb.from("debts").update({ paid_amount: v }).eq("id", debtId).select();
-  if(!error && data && data[0]) Object.assign(o, data[0]);
+  const o = owes.find(x => x.id === debtId); if(!o) return false; if(!delta) return true;
+  const { data, error } = await sb.from("debts").update({ paid_amount: loanPaidAfter(o, delta) }).eq("id", debtId).select();
+  if(error || !data || !data[0]){ console.error(error || "loan not updated"); return false; }
+  Object.assign(o, data[0]); return true;
 }
 
 function openLoanDetail(id){
   const o = owes.find(x => x.id === id); if(!o) return;
-  const pays = loanPayments(o), left = loanLeft(o), total = Number(o.total_amount), paid = Number(o.paid_amount);
+  const pays = loanPayments(o), left = loanLeft(o), total = Number(o.total_amount), paidAll = Number(o.paid_amount) || 0, paid = Math.max(0, Math.min(paidAll, total));
   const emi = hasLoanCols ? Number(o.emi_amount) || 0 : 0, nd = nextDue(o), k = loanKind(o);
   const emisLeft = emi && left ? Math.ceil(left / emi) : 0;
   const finish = emisLeft && nd ? new Date(nd.due.getFullYear(), nd.due.getMonth() + emisLeft - 1, 1).toLocaleDateString("en-IN", { month:"short", year:"numeric" }) : "";
@@ -1075,6 +1505,7 @@ function openLoanDetail(id){
       <div class="stat"><div class="k">Paid</div><b class="paid">${money(paid)}</b></div>
       <div class="stat"><div class="k">Left</div><b class="${left > 0 ? "pending" : "paid"}">${money(left)}</b></div>
     </div>
+    ${paidAll > total + 0.001 ? `<div class="kv"><span class="muted">Paid over the total</span><b>${money(paidAll - total)}</b></div>` : ""}
     ${emi ? `<div class="kv"><span class="muted">Monthly EMI</span><b>${money(emi)}</b></div>` : ""}
     ${nd ? `<div class="kv"><span class="muted">Next due</span><b>${esc(nd.due.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" }))}</b></div>` : ""}
     ${emisLeft ? `<div class="kv"><span class="muted">EMIs left</span><b>${emisLeft}${finish ? " · last one around " + esc(finish) : ""}</b></div>` : ""}
@@ -1104,7 +1535,7 @@ function renderMore(){
     <div class="list">
       <button class="li" onclick="openSmsSetup()"><span class="ico">💬</span><span class="t"><b>iPhone SMS setup</b><small>Save payments from Kotak and Union SMS</small></span><span class="chev">›</span></button>
       <button class="li" onclick="go('import')"><span class="ico">📄</span><span class="t"><b>Import a statement</b><small>PhonePe, Google Pay, Paytm or bank PDF</small></span><span class="chev">›</span></button>
-      <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download backup</b><small>All transactions as a CSV file</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
@@ -1112,7 +1543,7 @@ function renderMore(){
     </div>
     <div class="section-t">Danger zone</div>
     <div class="list">
-      <button class="li danger" onclick="openClearAll()"><span class="ico">🗑️</span><span class="t"><b>Delete all transactions</b><small>This can't be undone, download a backup first</small></span></button>
+      <button class="li danger" onclick="openClearAll()"><span class="ico">🗑️</span><span class="t"><b>Delete all transactions</b><small>This can't be undone, download a CSV export first</small></span></button>
     </div>`;
 }
 function openInstall(){
@@ -1129,10 +1560,10 @@ function openInstall(){
 function openClearAll(){
   openSheet(`
     <div class="sheet-h"><h2>Delete all transactions?</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <p class="muted" style="margin-top:0">This removes all ${tx.length} transactions for good. Clients and debts stay. Type <b style="color:var(--text)">DELETE</b> to confirm.</p>
+    <p class="muted" style="margin-top:0">This removes all ${tx.length} transactions for good. Clients and loans stay, but what clients have paid you goes back to ₹0. Loans keep their paid-so-far amounts; their payment history will be deleted. Type <b style="color:var(--text)">DELETE</b> to confirm.</p>
     <input class="input" id="clr" placeholder="DELETE" autocomplete="off" oninput="$('clrBtn').disabled = this.value.trim() !== 'DELETE'">
     <div class="sheet-actions">
-      <button class="btn btn-soft" onclick="exportCSV()">Download backup first</button>
+      <button class="btn btn-soft" onclick="exportCSV()">Download CSV export first</button>
       <button class="btn btn-danger armed" id="clrBtn" disabled onclick="resetAll()">Delete everything</button>
     </div>`);
 }
@@ -1141,19 +1572,24 @@ async function resetAll(){
   if(error){ toast("Couldn't delete: " + error.message); return; }
   tx = []; closeSheet(); renderAll(); toast("All transactions deleted");
 }
+// a spreadsheet copy of every transaction (not a backup the app can load back); the loan link, upload and
+// To review columns are added when the database has them
 function exportCSV(){
-  if(!tx.length){ toast("No transactions to back up yet"); return; }
+  if(!tx.length){ toast("No transactions to export yet"); return; }
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = tx.slice().sort((a,b) => txDate(b) - txDate(a)).map(t => {
-    const c = clients.find(x => x.id === t.client_id);
-    return [ymd(txDate(t)), t.type, q(t.cat), t.amt, q(t.note), q(c ? c.name : ""), q(t.payment_type || "")].join(",");
+    const c = clients.find(x => x.id === t.client_id), o = hasDebtLink && t.debt_id ? owes.find(x => x.id === t.debt_id) : null;
+    return [t.created_at ? ymd(new Date(t.created_at)) : "", t.type, q(t.cat), t.amt, q(t.note), q(c ? c.name : ""), q(t.payment_type || ""),
+      ...(hasDebtLink ? [q(o ? o.name : ""), q(t.debt_id || "")] : []),
+      ...(hasImportCols ? [q(t.import_batch || ""), t.needs_review ? "true" : "false"] : [])].join(",");
   });
-  const csv = ["Date,Type,Category,Amount,Description,Client,PaymentType", ...rows].join("\n");
+  const head = "Date,Type,Category,Amount,Description,Client,PaymentType" + (hasDebtLink ? ",Loan,DebtId" : "") + (hasImportCols ? ",ImportBatch,NeedsReview" : "");
+  const csv = "\uFEFF" + [head, ...rows].join("\n");     // the BOM makes Excel read ₹ and · correctly
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = `finance-backup-${ymd(new Date())}.csv`;
+  a.download = `finance-export-${ymd(new Date())}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
-  toast("Backup downloaded");
+  toast("CSV export downloaded");
 }
 
 // ======================================================
@@ -1175,7 +1611,7 @@ function renderImport(){
     <div id="importPreview"></div>
     <div class="sheet-actions"><button id="importBtn" class="btn btn-primary hidden" onclick="importSelected()">Import selected</button></div>
     ${hasImportCols ? `<div class="muted" style="font-size:12.5px;margin:10px 2px 0">Entries over ${money(REVIEW_ABOVE)} go to To review on Home, so you can say what they were before they count.</div>` : ""}
-    ${importBatchesHtml()}`;
+    <div id="importBatches">${importBatchesHtml()}</div>`;
 }
 // every earlier upload, newest first, each with its own "Delete this upload"
 function importBatchesHtml(){
@@ -1184,7 +1620,10 @@ function importBatchesHtml(){
   tx.forEach(t => { if(t.import_batch) (by[t.import_batch] = by[t.import_batch] || []).push(t); });
   const list = Object.entries(by).map(([id, rows]) => ({ id, rows, label: id.replace(/#[^#]*$/, "") }));
   if(!list.length) return "";
-  list.sort((a, b) => b.id.localeCompare(a.id));
+  // the id ends with "#<upload time ISO>"; older ids without it fall back to their latest entry's date
+  const when = b => Date.parse((b.id.match(/#(\d{4}-\d{2}-\d{2}T[^#]*)$/) || [])[1]) || b.rows.reduce((m, r) => Math.max(m, Date.parse(r.created_at) || 0), 0);
+  list.forEach(b => b.at = when(b));
+  list.sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
   return `<h3 style="margin:26px 2px 10px;font-size:16px">Your uploads</h3>` + list.map(b => {
     const out = b.rows.filter(r => r.type !== "Income").reduce((s, r) => s + Number(r.amt), 0);
     const inc = b.rows.filter(r => r.type === "Income").reduce((s, r) => s + Number(r.amt), 0);
@@ -1198,10 +1637,14 @@ function importBatchesHtml(){
 }
 async function deleteImportBatch(id){
   const n = tx.filter(t => t.import_batch === id).length;
-  const { error } = await sb.from("transactions").delete().eq("import_batch", id);
+  const { data, error } = await sb.from("transactions").delete().eq("import_batch", id).select();
   if(error){ toast("Couldn't delete: " + error.message); return; }
   tx = tx.filter(t => t.import_batch !== id);
-  renderAll(); toast(`Deleted ${n} transaction${n > 1 ? "s" : ""} from that upload`);
+  // EMIs in this upload that were linked to a loan (at import or in To review) come off that loan again, one loan at a time
+  const byLoan = new Map(); let missed = 0;
+  (Array.isArray(data) ? data : []).forEach(t => { if(t.debt_id) byLoan.set(t.debt_id, (byLoan.get(t.debt_id) || 0) + Number(t.amt)); });
+  for(const [debtId, s] of byLoan){ try{ if(await adjustLoanPaid(debtId, -s) === false) missed++; }catch(e){ console.error(e); missed++; } }
+  renderAll(); toast(`Deleted ${n} transaction${n > 1 ? "s" : ""} from that upload` + (missed ? ` · ${missed} loan${missed > 1 ? "s" : ""} didn't update: check in Loans` : byLoan.size ? " · loan balance updated" : ""));
 }
 function loadPdfJs(){
   if(window.pdfjsLib) return Promise.resolve();
@@ -1247,14 +1690,19 @@ async function loadPdfAndParse(buf, password){
     pendingBank = statementBank(all);
     // money between your own accounts (the statement holder's own name as payee) is a Self Transfer, not spending/income
     const holder = statementHolder(all);
+    if(holder) try{ localStorage.setItem("nf_holder_name", holder); }catch(e){}   // also spots your own-account transfers in bank SMS
     if(holder) parsed.forEach(r => { if(sameName(r.desc, holder)) { r.cat = "Self Transfer"; r.self = true; } });
     if(pendingBank) parsed.forEach(r => { if(!new RegExp("\\b" + pendingBank + "\\b", "i").test(r.desc)) r.desc = (r.desc + " · " + pendingBank).trim(); });
     if(!parsed.length){ st.textContent = "Couldn't find transactions in this PDF automatically. You can still add them with the + button."; return; }
-    const dupCount = parsed.filter(alreadySaved).length;
+    // "Already in your app" needs your saved entries: wait for the first load, and if it failed, try once more
+    if(!dataSettled) await dataReady;
+    if(!txLoaded) await loadTx();
+    if(!txLoaded){ st.textContent = "Couldn't load your saved transactions, so the app can't tell which of these you already have. Check your connection and choose the PDF again."; return; }
+    renderImportPreview(parsed); $("importBtn").classList.remove("hidden");
+    const dupCount = parsed.filter(r => r.dup || r.logged).length;
     const checkedAll = parsed.every(r => r.checked);
     st.textContent = (pendingBank ? pendingBank + " Bank statement: " : "") + `${parsed.length} transaction(s) found` + (checkedAll ? ", every amount checked against the running balance" : "") + "."
       + (dupCount ? ` ${dupCount} look already saved in your app and are unticked.` : "") + " Untick or fix anything that looks wrong, then import.";
-    renderImportPreview(parsed); $("importBtn").classList.remove("hidden");
   }catch(err){
     if(err && err.name === "PasswordException"){
       $("pdfPasswordFields").classList.remove("hidden");
@@ -1263,8 +1711,14 @@ async function loadPdfAndParse(buf, password){
   }
 }
 function guessCategory(desc, type){
-  const d = (desc || "").toLowerCase();
-  const rules = [
+  // 1. what you most often called this payee before (same money in / out), 2. keyword rules as whole words,
+  // 3. the same rules allowing for a name the bank cut short ("Jameel Pan Sho" = pan shop). Unknown is "Other", income too.
+  return guessLearned(desc, type) || guessByRules(desc, type) || "Other";
+}
+// the keyword rules, longest phrase first across all categories ("youtube premium" before "emi"); built once
+function guessRules(){
+  if(guessRules.list) return guessRules.list;
+  guessRules.old = [
     ["Cigarettes", ["cigarette","cigar","tobacco","panwala","pan shop","gutkha"]],
     ["Tea/Coffee", ["tea stall","chai","coffee","starbucks","ccd","cafe coffee","tea point"]],
     ["Fuel", ["petrol","diesel","fuel","hpcl","iocl","bpcl","indian oil","hindustan petroleum","bharat petroleum","shell","filling station","petroleum"]],
@@ -1277,20 +1731,106 @@ function guessCategory(desc, type){
     ["Entertainment", ["netflix","spotify","prime video","bookmyshow","movie","cinema","hotstar","youtube premium","gaming"]],
     ["Shopping", ["amazon","flipkart","myntra","mall","store","mart","supermarket","shopping","reliance trends","dmart"]],
   ];
-  for(const [cat, words] of rules) if(words.some(w => d.includes(w))) return cat;
+  // whole words allow only an s / es ending, so the past tense statements print is listed ("Mobile recharged 98…")
+  const extra = [["Food", ["bakers"]], ["Bills", ["recharged"]], ["Refund", ["refund","refunded","reversal"]], ["Salary", ["salary"]]];
+  const list = [];
+  // the newer categories' words go first, so on a tie they win ("dmart" / "supermarket" = Groceries, not Shopping)
+  EXTRA_CAT_RULES.concat(guessRules.old, extra).forEach(([cat, words]) => words.forEach(w => list.push({ cat, w: w.split(" ") })));
+  list.sort((a, b) => b.w.length - a.w.length || b.w.join(" ").length - a.w.join(" ").length);   // ties keep the order above
+  list.forEach(r => { r.re = new RegExp("(?:^| )" + r.w.join(" ") + "(?:e?s)?(?= |$)"); });     // whole words; "stores", "medicals" too
+  return guessRules.list = list;
+}
+// "" when no rule fits. Only categories that exist for that type: a shop's name never labels money coming in.
+function guessByRules(desc, type){
+  const ok = (type === "Income" ? IN_CATS : OUT_CATS).map(c => c[0]), rules = guessRules().filter(r => ok.includes(r.cat));
+  const norm = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const d = norm(desc), hit = rules.find(r => r.re.test(d));
+  if(hit) return hit.cat;
+  // banks cut payee names at ~14 letters: the payee's last word may be the start of a rule's last word, the words before it
+  // matching ("pan sho" = pan shop, "baker" = bakery). A one-word rule needs 4+ letters; words like "photo" are not cut-offs.
+  const pw = norm(String(desc || "").split(" · ")[0]).split(" "), frag = pw[pw.length - 1];
+  if(/^(photo|video|shop|park|post|trip|book|rest|star|spot|cash|heal|inst|insta|elec|electric)$/.test(frag)) return "";
+  const cut = rules.find(r => { const n = r.w.length, last = r.w[n - 1];
+    return pw.length >= n && frag.length >= (n > 1 ? 3 : 4) && frag.length < last.length && last.startsWith(frag) && pw.slice(-n, -1).join(" ") === r.w.slice(0, -1).join(" "); });
+  return cut ? cut.cat : "";
+}
+// the guess before whole-word matching, kept only to spot saved entries that it filled in by itself
+function guessOldRule(desc, type){
+  const d = String(desc || "").toLowerCase(); guessRules();
+  for(const [cat, words] of guessRules.old) if(words.some(w => d.includes(w))) return cat;
   return type === "Income" ? "Freelance Payment" : "Other";
 }
+// "Jameel Pan Shop · UPI" and "Jameel Pan Sho · Kotak" → "jameel pan sho": the name before " · ", cut at 14 like the bank does
+function guessPayeeKey(s){
+  const p = String(s || "").split(" · ")[0].replace(/\s+/g, " ").trim();
+  if(/^(no description|imported from statement|imported transaction|from bank sms|statement entry)$/i.test(p)) return "";
+  const k = p.slice(0, 14).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return k.length >= 3 ? k : "";
+}
+// the category you most often gave this payee (money in and out apart), from your saved and confirmed entries; "" if none.
+// The whole name must match. Only when one of the two names is 14 characters or less (the bank may have cut it) do the
+// first 14 characters do, and then a keyword rule that fits wins ("Sri Venkateswa" Food vs "Sri Venkateswara Medicals").
+// A UPI ID only ever matches whole: different shops' IDs share their start (paytmqr2810050…)
+function guessLearned(desc, type){
+  const list = Array.isArray(tx) ? tx : [];
+  const payee = s => { const p = String(s || "").split(" · ")[0].replace(/\s+/g, " ").trim();   // the name before " · ", whole
+    return { full: p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), short: p.length <= 14, vpa: p.includes("@") }; };
+  // rebuilt only when your entries change: a new list, rows added / removed, or any row edited in place
+  const snap = t => [t, t.type, t.cat, t.note, t.needs_review, t.client_id, t.created_at];
+  let c = guessLearned.cache;
+  if(!c || c.src !== list || c.rows.length !== list.length || list.some((t, i) => snap(t).some((v, j) => v !== c.rows[i][j]))){
+    const tally = new Map(), picks = loadPicks();
+    const add = (key, cat, when) => { const m = tally.get(key) || new Map(), e = m.get(cat) || { n: 0, when: 0 }; e.n++; e.when = Math.max(e.when, when); m.set(cat, e); tally.set(key, m); };
+    for(const t of list){
+      const cat = t.cat || "", isIn = t.type === "Income", k = guessPayeeKey(t.note);
+      if(!k || !cat || cat === "Other" || t.needs_review || !(isIn ? IN_CATS : OUT_CATS).some(x => x[0] === cat)) continue;
+      // the old guess matched inside words ("Dinesh" = dine) and called all unknown income Freelance Payment:
+      // a category only that old guess gives (and no client was linked) is not learned, so the old mistakes don't repeat
+      // ...unless you picked it yourself (Sort out Other, editing the entry, the statement review sheet)
+      if(!t.client_id && cat === guessOldRule(t.note, t.type) && cat !== (guessByRules(t.note, t.type) || "Other") && picks[pickKey(t.note, t.type)] !== cat) continue;
+      const dir = isIn ? "Income" : "Expense", n = payee(t.note), when = Date.parse(t.created_at) || 0;
+      add("full|" + dir + "|" + n.full, cat, when);
+      if(!n.vpa){ add("pre|" + dir + "|" + k, cat, when); if(n.short) add("short|" + dir + "|" + k, cat, when); }
+    }
+    const map = new Map();
+    tally.forEach((m, key) => { let best = null, bestCat = ""; m.forEach((e, cat) => { if(!best || e.n > best.n || (e.n === best.n && e.when > best.when)){ best = e; bestCat = cat; } }); map.set(key, bestCat); });
+    c = guessLearned.cache = { src: list, rows: list.map(snap), map };
+  }
+  const k = guessPayeeKey(desc); if(!k) return "";
+  const dir = type === "Income" ? "Income" : "Expense", n = payee(desc);
+  const exact = c.map.get("full|" + dir + "|" + n.full); if(exact) return exact;
+  if(n.vpa) return "";
+  const near = c.map.get((n.short ? "pre|" : "short|") + dir + "|" + k) || "";   // a short name: any saved one starting the same
+  return near && !guessByRules(desc, type) ? near : "";
+}
+// categories you picked yourself, kept on this device per login: the learning above skips a category the old guess could
+// have filled in by itself, so a payee you filed by hand (e.g. a client's UPI as Freelance Payment) is marked here and learned
+function pickKey(note, type){
+  const p = String(note || "").split(" · ")[0].toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return p ? (type === "Income" ? "Income" : "Expense") + "|" + p : "";
+}
+function picksStore(){ return "nf_picks_" + ((currentUser && currentUser.id) || "demo"); }
+function loadPicks(){ try{ return JSON.parse(localStorage.getItem(picksStore()) || "{}") || {}; }catch(e){ return {}; } }
+function rememberPicks(rows, cat){
+  if(!cat || cat === "Other" || !rows || !rows.length) return;
+  const p = loadPicks(); let changed = false;
+  rows.forEach(r => { const k = pickKey(r && r.note, r && r.type); if(k && p[k] !== cat){ p[k] = cat; changed = true; } });
+  if(!changed) return;
+  try{ localStorage.setItem(picksStore(), JSON.stringify(p)); }catch(e){}
+  guessLearned.cache = null;            // learn again with the new pick
+}
 const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
-// "Jan 01, 2026", "01 Jan 2026", "01/01/2026", "01-01-26" (day first) or "2026-01-01" → Date at noon, or null
+// "Jan 01, 2026", "01 Jan 2026", "01/01/2026", "01-01-26" (day first) or "2026-01-01" → Date at noon (today: not after now), or null
 function parseDateStr(s){
   if(!s) return null; s = s.trim(); let y, m, d, x;
   if((x = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/))){ m = MONTHS.indexOf(x[1].slice(0,3).toLowerCase()); d = +x[2]; y = +x[3]; }
   else if((x = s.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})$/))){ d = +x[1]; m = MONTHS.indexOf(x[2].slice(0,3).toLowerCase()); y = +x[3]; }
   else if((x = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/))){ y = +x[1]; m = +x[2] - 1; d = +x[3]; }
   else if((x = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/))){ d = +x[1]; m = +x[2] - 1; y = +x[3]; if(y < 100) y += 2000; }
-  if(m == null || m < 0 || !y || !d) return null;
-  const dt = new Date(y, m, d, 12, 0, 0);
-  return isNaN(dt) || dt > new Date() ? null : dt;
+  if(m == null || m < 0 || !y || !d || y < 1970) return null;
+  const dt = new Date(y, m, d, 12, 0, 0), now = new Date(), end = new Date(now); end.setHours(23, 59, 59, 999);
+  if(isNaN(dt) || dt.getMonth() !== m || dt.getDate() !== d) return null;   // 31/02 or 13/25 is not a date: don't roll it over
+  return dt > end ? null : dt > now ? now : dt;   // today's rows count even before 12 noon (at the current time, like a manual entry)
 }
 // A bank table: "<#> <date> <description …> <ref> <amount> <balance>", the description sometimes wrapping onto the
 // next line. Money in or out comes from how the balance moved, so every amount is exact and checked.
@@ -1338,90 +1878,217 @@ function parseBalanceTable(lines){
     return { date: r.date, when: r.when, type: r.type, amount: r.amount, desc, checked: r.checked, cat: guessCategory(desc + " " + r.raw, r.type) };
   });
 }
+// the payee's bank in a UPI / IMPS narration: a known IFSC bank code ("YESB", "KKBK") or a full IFSC ("SBIN0001234"),
+// always in capitals, so 4-letter names ("RAVI", "Raju", "UBER") are still read as the payee
+const IFSC_PREFIXES = new Set(("KKBK UBIN SBIN HDFC ICIC UTIB YESB PYTM IBKL BARB PUNB CNRB IDIB IOBA BKID CBIN UCBA MAHB INDB FDRL KVBL CIUB KARB SIBL TMBL " +
+  "DBSS AIRP JIOP PSIB IDFB AUBL ESFB BDBL RATN DLXB CSBK JAKA SCBL HSBC DEUT FINO NSPB IPOS UJVN JSFB KVGB APGB APGV SRCB COSB TJSB SVCB ANDB VIJB ORBC SYNB UTBI").split(" "));
+function isBankCode(x){ return IFSC_PREFIXES.has(x) || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(x); }
 // "UPI/G RAMULU/YESB/0255…/Payment from UPI-6304…" → "G Ramulu · UPI";  "Recd:IMPS/6305…/D KARTHIK/KKBK/…" → "D Karthik · IMPS"
 function friendlyDesc(raw){
   const t = String(raw || "").replace(/\s+/g, " ").trim();
   const via = (t.match(/\b(UPI|IMPS|NEFT|RTGS|ATM|POS|NACH|ECS|CHQ|CHEQUE)(?:AR|AB|IN|OUT)?\b/i) || [])[1] || "";
   const parts = t.split("/").map(x => x.trim()).filter(Boolean);
-  let name = parts.find((x, i) => i > 0 && !/^\d+$/.test(x) && !/^(UPI|IMPS|NEFT|RTGS|DR|CR|[A-Z]{4}|X?\d{3,}.*|.*@.*)$/i.test(x) && /[A-Za-z]{2}/.test(x)) || parts[0] || t;
+  let name = parts.find((x, i) => i > 0 && !/^\d+$/.test(x) && !/^(UPI|IMPS|NEFT|RTGS|NACH|DR|CR|X?\d{3,}.*|.*@.*)$/i.test(x) && !isBankCode(x) && /[A-Za-z]{2}/.test(x)) || parts[0] || t;
   name = name.replace(/\b(Recd:|Sent:)/i, "").replace(/\s+(UPI|IMPS|NEFT)-\S+.*$/i, "").trim();
   name = name.length > 40 ? name.slice(0, 40) : name;
   return (titleCase(name) + (via ? " · " + via.toUpperCase() : "")).trim() || "Imported transaction";
 }
+// PhonePe / Google Pay / Paytm style exports. pdf.js joins text at the same height into one line, so a row starts with
+// its date: "Nov 23, 2026 Paid to Jameel Pan Shop DEBIT ₹20", "10:30 am Transaction ID …", "UTR No. …", "Debited from XX1234".
+// A row is its date line plus the lines up to the next date (or page footer / header), and only its own text decides it.
 function parseStatementLines(lines){
-  const dateRegex = /^(?:[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2})$/;
-  const amountRegex = /(?:₹|Rs\.?|INR)\s?([\d,]+(?:\.\d{1,2})?)|\b([\d,]+\.\d{2})\s?(?:Dr|Cr|DR|CR)\b/;
-  const results = []; let currentDate = null, buffer = [];
-  function flush(){
-    if(!buffer.length) return;
-    const block = buffer.join(" "), am = block.match(amountRegex);
-    if(am){
-      const amount = parseFloat((am[1] || am[2]).replace(/,/g, ""));
-      let type = "Expense";
-      if(/\bcr\b|credited|credit(?!ed to)|received|deposit/i.test(block)) type = "Income";
-      if(/\bdr\b|debited|debit|paid|withdrawal|payment to|sent/i.test(block)) type = "Expense";
-      let desc = block.replace(amountRegex, "")
-        .replace(/\b(debit|credit(ed)?|received|paid to|paid|withdrawal|deposit|dr|cr|transaction id.*$|ref no.*$|utr.*$)\b/gi, "")
-        .replace(/\s+/g, " ").trim().slice(0, 60) || "Imported transaction";
-      if(amount > 0) results.push({ date: currentDate, when: parseDateStr(currentDate), type, amount, desc, cat: guessCategory(desc, type) });
-    }
-    buffer = [];
-  }
-  lines.forEach(line => { if(dateRegex.test(line)){ flush(); currentDate = line; } else { buffer.push(line); if(amountRegex.test(line)) flush(); } });
-  flush();
+  const MON = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+  const DATE = "(?:" + MON + "\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}\\s+" + MON + ",?\\s+\\d{4}|\\d{1,2}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{2,4}|\\d{4}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{1,2})";
+  const dateStart = new RegExp("^(" + DATE + ")(?=[\\s,|]|$)[\\s,|]*(.*)$", "i"), period = new RegExp("^(?:-|–|—|to)\\s*" + DATE, "i");
+  const timeStart = /^(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([ap])\.?\s?m\b\.?)?[\s,|]*/i;
+  const stopRe = /^page \d+\b|^date\b.*\b(?:details|amount|type)\b|^(?:transaction )?statement\b|system generated|computer generated/i;
+  const amountRegex = /(?:₹|Rs\.?|INR)\s?([\d,]+(?:\.\d{1,2})?)|\b([\d,]+\.\d{2})\s?(Dr|Cr|DR|CR)\b/;
+  const COL = "(?:DEBIT|CREDIT|Dr|Cr|DR|CR)";   // the Type column, right next to the amount
+  const amtCol = new RegExp("(?:\\b" + COL + "\\s*[:\\-]?\\s*)?(?:" + amountRegex.source + ")(?:\\s*\\(?" + COL + "\\)?(?![A-Za-z]))?", "g");
+  const colAfter = new RegExp("^\\s*\\(?(" + COL + ")(?![A-Za-z])"), colBefore = new RegExp("\\b(" + COL + ")\\s*[:\\-]?\\s*$"), colAlone = new RegExp("^(" + COL + ")$");
+  const IN = /\b(?:credited|credit(?!\s*card)|received|deposit(?:ed)?|refund(?:ed)?)\b/i, OUT = /\b(?:debited|debit(?!\s*card)|paid|withdrawal|payment to|sent)\b/i;
+  const info = /^(?:upi )?(?:transaction id|txn id|utr|ref(?:erence)? no|upi ref|debited from|credited to|paid by)\b/i;
+  const colType = w => !w ? "" : /^d/i.test(w) ? "Expense" : "Income";
+  const wordType = s => { const i = s.search(IN), o = s.search(OUT); return i < 0 && o < 0 ? "" : o < 0 || (i >= 0 && i < o) ? "Income" : "Expense"; };
+  const clean = l => l.replace(amtCol, " ").replace(/^\s*(?:paid to|received from|money sent to|sent to|payment to|payment from|transfer(?:red)? to|transfer(?:red)? from)\b/i, "")
+    .replace(/\s+/g, " ").replace(/^[\s\-–|:,·]+|[\s\-–|:,·]+$/g, "");
+  // 1) cut the lines into rows
+  const blocks = []; let cur = null;
+  lines.forEach(raw => {
+    const line = String(raw || "").replace(/\s+/g, " ").trim(); if(!line) return;
+    const dm = line.match(dateStart);
+    if(dm && !period.test(dm[2])){ cur = { date: dm[1], paid: amountRegex.test(dm[2]), lines: dm[2] ? [dm[2]] : [] }; blocks.push(cur); return; }
+    if(dm || stopRe.test(line)){ cur = null; return; }          // "Nov 01, 2026 - Nov 30, 2026" (the period), page footers / headers
+    if(!cur){ cur = { date: null, lines: [] }; blocks.push(cur); }  // lines before any date (or after a footer) are never given a date
+    cur.lines.push(line);
+  });
+  // 2) read each row; one date over several payments (a date heading) gives each payment the lines up to its amount.
+  // An amount that can't be this date's (its date line already had one, or another row's "Transaction ID …" sits above it)
+  // gets no date rather than a wrong one
+  const results = [];
+  blocks.forEach(b => {
+    const at = b.lines.map((l, i) => amountRegex.test(l) ? i : -1).filter(i => i >= 0);
+    at.forEach((a, k) => {
+      const from = k ? at[k - 1] + 1 : 0;
+      let tm = null;
+      const seg = b.lines.slice(from, k === at.length - 1 ? b.lines.length : a + 1).map((l, i) => {
+        const x = !tm && l.match(timeStart); if(!x) return l;     // the row's time: first line that starts with one
+        tm = x; return l.slice(x[0].length);
+      });
+      const aLine = seg[a - from], am = aLine.match(amountRegex);
+      const amount = parseFloat((am[1] || am[2] || "").replace(/,/g, ""));
+      if(!(amount > 0)) return;
+      const before = aLine.slice(0, am.index), after = aLine.slice(am.index + am[0].length);
+      const type = colType(am[3] || (after.match(colAfter) || [])[1] || (before.match(colBefore) || [])[1] || (seg.map(l => (l.match(colAlone) || [])[1]).find(Boolean)))
+        || wordType(aLine) || wordType(seg.join(" ")) || "Expense";
+      let desc = clean(aLine);
+      if(!/[a-z]{2}/i.test(desc)) desc = seg.map(l => l.replace(timeStart, "")).filter(l => !info.test(l)).map(clean).filter(l => /[a-z]{2}/i.test(l)).join(" ");
+      desc = desc.slice(0, 60).trim() || "Imported transaction";
+      const dated = !(k && b.paid) && !seg.slice(0, a - from).some(l => info.test(l));
+      const when = dated ? parseDateStr(b.date) : null;
+      if(when && tm){
+        let h = +tm[1]; const mi = +tm[2], ap = (tm[3] || "").toLowerCase();
+        if(ap && h >= 1 && h <= 12) h = h % 12 + (ap === "p" ? 12 : 0);
+        if((!ap || +tm[1] <= 12) && h < 24 && mi < 60) when.setHours(h, mi, 0, 0);
+      }
+      results.push({ date: dated ? b.date : null, when, type, amount, desc, cat: guessCategory(desc, type) });
+    });
+  });
   return results;
 }
 // a statement row you already have in the app (same day, same amount, same direction) starts unticked
-function alreadySaved(r){
+// Given the whole list (as .filter passes it), the same payment twice on one day is two real rows: only as many as
+// the app already has count as saved. A row (or a saved entry) with no date can't be checked: a statement row
+// without one starts unticked anyway.
+function alreadySaved(r, i, all){
   if(!r.when) return false;
-  const day = ymd(r.when);
-  return tx.some(t => t.type === r.type && Math.abs(Number(t.amt) - r.amount) < 0.01 && ymd(txDate(t)) === day);
+  const day = ymd(r.when), same = (type, amt) => type === r.type && Math.abs(Number(amt) - r.amount) < 0.01;
+  const have = tx.filter(t => t.created_at && same(t.type, t.amt) && ymd(new Date(t.created_at)) === day).length;
+  const before = Array.isArray(all) ? all.slice(0, i).filter(x => x.when && same(x.type, x.amount) && ymd(x.when) === day).length : 0;
+  return before < have;
 }
 function renderImportPreview(rows){
-  // the same payment twice on one day is two real rows: only as many as the app already has are marked as saved
-  const used = new Map();
-  rows.forEach(r => {
-    if(!r.when) return;
-    const key = `${r.type}|${r.amount}|${ymd(r.when)}`;
-    const have = tx.filter(t => t.type === r.type && Math.abs(Number(t.amt) - r.amount) < 0.01 && ymd(txDate(t)) === ymd(r.when)).length;
-    const n = used.get(key) || 0;
-    r.dup = n < have; if(r.dup) used.set(key, n + 1);
-  });
+  // money out of this amount already linked to a loan within 3 days (logged with Pay, from an SMS or an earlier import):
+  // probably this very payment, a day or two apart from the bank's date
+  const logged = r => !r.when || r.type === "Income" ? null
+    : tx.find(t => t.debt_id && t.type !== "Income" && Math.abs(Number(t.amt) - r.amount) < 0.01 && Math.abs(txDate(t) - r.when) < 3 * 864e5) || null;
+  rows.forEach((r, i) => { r.dup = alreadySaved(r, i, rows); r.logged = logged(r); });
   importedRows = rows;
   const allCats = [...OUT_CATS.map(c => c[0]), ...IN_CATS.map(c => c[0]).filter(c => !OUT_CATS.some(o => o[0] === c))];
-  $("importPreview").innerHTML = rows.map((r, i) => `
+  // an EMI can be linked to its loan here; it starts linked only to the one open loan with that exact EMI that was
+  // already in the app on that day (older payments are usually in the loan's "already paid"), and never when a payment of
+  // that amount is already linked to a loan within 3 days: that row starts unticked and says so, you decide
+  const open = hasDebtLink ? owes.filter(o => loanLeft(o) > 0) : [];
+  const loggedNote = r => { const l = r.logged, o = l && owes.find(x => x.id === l.debt_id);
+    return l && !r.dup ? ` <span style="color:var(--amber);font-size:12px">· you already logged ${esc(money(l.amt))}${o ? " to " + esc(o.name) : " to a loan"} on ${esc(txDate(l).toLocaleDateString("en-IN", { day:"numeric", month:"short" }))}</span>` : ""; };
+  const loanFor = r => {
+    if(!r.when || r.logged) return "";
+    const m = open.filter(o => hasLoanCols && Number(o.emi_amount) && Math.abs(Number(o.emi_amount) - r.amount) < 0.01 && !(o.created_at && ymd(new Date(o.created_at)) > ymd(r.when)));
+    return m.length === 1 ? m[0].id : "";
+  };
+  const undated = rows.filter(r => !r.when).length;
+  $("importPreview").innerHTML = (undated ? `<div class="demo-bar" style="margin:4px 0">${undated} entr${undated > 1 ? "ies have" : "y has"} no date on the statement, so ${undated > 1 ? "they start" : "it starts"} unticked. Pick the date to import ${undated > 1 ? "them" : "it"} (ticked with no date picked, it's saved as today).</div>` : "") + rows.map((r, i) => { const ln = loanFor(r), emi = r.type === "Expense" && r.cat === "EMI/Debt"; return `
     <div class="imp">
-      <input type="checkbox" id="imp-check-${i}" ${r.dup ? "" : "checked"}>
+      <input type="checkbox" id="imp-check-${i}" ${r.dup || r.logged || !r.when ? "" : "checked"}>
       <div>
-        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(r.desc.replace(/ · (Kotak|Union|SBI|HDFC|ICICI|Axis)$/, ""))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols ? ` <span style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
+        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(r.desc.replace(/ · (Kotak|Union|SBI|HDFC|ICICI|Axis)$/, ""))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${loggedNote(r)}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols ? ` <span id="imp-rv-${i}" class="${emi && ln ? "hidden" : ""}" style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
+        ${r.when ? "" : `<label class="field" style="margin-top:8px"><span>Date (left empty: today)</span><input class="input" type="date" id="imp-date-${i}" max="${ymd(new Date())}" onchange="if(this.value) $('imp-check-${i}').checked = true"></label>`}
         <div class="r">
-          <select class="input" id="imp-type-${i}"><option value="Expense" ${r.type === "Expense" ? "selected" : ""}>Money out</option><option value="Income" ${r.type === "Income" ? "selected" : ""}>Money in</option></select>
+          <select class="input" id="imp-type-${i}" onchange="impLoanToggle(${i})"><option value="Expense" ${r.type === "Expense" ? "selected" : ""}>Money out</option><option value="Income" ${r.type === "Income" ? "selected" : ""}>Money in</option></select>
           <input class="input" id="imp-amt-${i}" inputmode="decimal" value="${esc(r.amount)}">
         </div>
-        <select class="input" id="imp-cat-${i}" style="margin-top:8px">${allCats.map(c => `<option ${r.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <select class="input" id="imp-cat-${i}" style="margin-top:8px" onchange="impLoanToggle(${i})">${allCats.map(c => `<option ${r.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        ${open.length ? `<select class="input ${emi ? "" : "hidden"}" id="imp-loan-${i}" style="margin-top:8px" aria-label="Which loan this pays" onchange="impLoanToggle(${i})"><option value="">Not linked to a loan</option>${open.map(o => `<option value="${esc(o.id)}" ${o.id === ln ? "selected" : ""}>${loanKind(o)[1]} Pays ${esc(o.name)}${hasLoanCols && o.emi_amount ? " · " + money(o.emi_amount) : ""}</option>`).join("")}</select>` : ""}
       </div>
-    </div>`).join("");
+    </div>`; }).join("");
 }
+// the loan choice shows only for money out in EMI/Debt; a row linked to a loan is already identified, so it skips To review
+function impLoanToggle(i){
+  const s = $(`imp-loan-${i}`); if(!s) return;
+  const show = $(`imp-cat-${i}`).value === "EMI/Debt" && $(`imp-type-${i}`).value === "Expense";
+  s.classList.toggle("hidden", !show);
+  if($(`imp-rv-${i}`)) $(`imp-rv-${i}`).classList.toggle("hidden", show && !!s.value);
+}
+let importingNow = false;   // "Import selected" is saving: a second tap must not save the statement twice
 async function importSelected(){
-  const rows = [];
-  // one id for this whole upload: "<file> · <date, time>#<random>", so it can be deleted in one go later
-  const stamp = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const batch = `${pendingBank ? pendingBank + " · " : ""}${pendingPdfName || "Statement"} · ${stamp}#${new Date().toISOString()}`;
-  importedRows.forEach((r, i) => {
-    if(!$(`imp-check-${i}`) || !$(`imp-check-${i}`).checked) return;
-    const amt = parseFloat($(`imp-amt-${i}`).value.replace(/[^\d.]/g, "")); if(!amt) return;
-    const row = { user_id: currentUser.id, type: $(`imp-type-${i}`).value, cat: $(`imp-cat-${i}`).value, note: r.desc || "Imported from statement", amt };
-    if(r.when) row.created_at = r.when.toISOString();       // keep the real payment date
-    if(hasImportCols){ row.import_batch = batch; row.needs_review = amt > REVIEW_ABOVE && row.cat !== NOT_COUNTED; }
+  if(importingNow) return;
+  const src = importedRows, rows = [], today = ymd(new Date());   // the rows are read from the preview once, here
+  // one id for this whole upload: "<file> · <date, time>#<random>", so it can be deleted in one go later.
+  // A retry after a failed import keeps the same id, so it can tell whether the failed try reached the database.
+  if(!src.batch){
+    const stamp = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+    src.batch = `${pendingBank ? pendingBank + " · " : ""}${pendingPdfName || "Statement"} · ${stamp}#${new Date().toISOString()}`;
+  }
+  const batch = src.batch;
+  for(let i = 0; i < src.length; i++){
+    const r = src[i];
+    if(!$(`imp-check-${i}`) || !$(`imp-check-${i}`).checked) continue;
+    const amt = parseFloat($(`imp-amt-${i}`).value.replace(/[^\d.]/g, "")); if(!amt) continue;
+    let when = r.when;                                       // keep the real payment date
+    if(!when){                                               // none on the statement: the date you picked, else today
+      const dv = ($(`imp-date-${i}`) && $(`imp-date-${i}`).value) || today, [y, m, d] = dv.split("-").map(Number);
+      when = new Date(y, m - 1, d, 12, 0, 0);
+      if(isNaN(when) || ymd(when) !== dv || dv > today){ toast(`Pick a date that isn't in the future for the ${money(amt)} entry`); return; }
+    }
+    // every row carries its own date: in a mixed list a row without one would be saved with no date at all
+    const row = { user_id: currentUser.id, type: $(`imp-type-${i}`).value, cat: $(`imp-cat-${i}`).value, note: r.desc || "Imported from statement", amt, created_at: when.toISOString() };
+    const loan = row.type === "Expense" && row.cat === "EMI/Debt" && $(`imp-loan-${i}`) ? $(`imp-loan-${i}`).value : "";
+    if(loan && hasDebtLink && owes.some(o => o.id === loan)) row.debt_id = loan;
+    // a payment you linked to a loan is already identified: it counts at once instead of waiting in To review
+    if(hasImportCols){ row.import_batch = batch; row.needs_review = amt > REVIEW_ABOVE && row.cat !== NOT_COUNTED && !row.debt_id; }
     rows.push(row);
-  });
+  }
   if(!rows.length){ toast("Nothing selected to import"); return; }
-  const { data, error } = await writeTx("insert", rows);
-  if(error){ toast("Import failed: " + error.message); return; }
-  tx.push(...data); importedRows = [];
-  const held = data.filter(t => t.needs_review).length;
-  toast(`${data.length} transaction(s) imported` + (held ? ` · ${held} over ${money(REVIEW_ABOVE)} waiting in To review` : ""));
-  go(held ? "home" : "activity"); updateBadge();
+  for(const o of owes){                                      // a loan can't be paid past its total: say so instead of cutting it short
+    const s = rows.filter(x => x.debt_id === o.id).reduce((a, x) => a + x.amt, 0);
+    if(s > loanLeft(o) + 0.001){ toast(`${money(s)} linked to ${o.name} is more than the ${money(loanLeft(o))} left. Unlink some, or fix the loan first`); return; }
+  }
+  importingNow = true;
+  const btn = $("importBtn"), label = btn ? btn.textContent : "";
+  if(btn){ btn.disabled = true; btn.textContent = "Importing…"; }
+  // a linked EMI moves its loan's paid amount, once per saved entry however often Import is tapped; adjustLoanPaid says
+  // false when the loan didn't update
+  const moveLoans = async list => { let miss = 0; src.moved = src.moved || new Set();
+    for(const t of list) if(t.debt_id && !src.moved.has(t.id)){ src.moved.add(t.id); try{ if(await adjustLoanPaid(t.debt_id, Number(t.amt)) === false) miss++; }catch(e){ console.error(e); miss++; } }
+    return miss; };
+  try{
+    let data = null, again = false, toSave = rows;
+    if(src.tried && hasImportCols){                          // a retry: the failed try may have been saved before the connection dropped
+      const prev = await sb.from("transactions").select("*").eq("import_batch", batch);
+      if(prev.error){ toast("Import failed: " + prev.error.message); return; }
+      const saved = (prev.data || []).filter(t => t.import_batch === batch);
+      if(saved.length){
+        // which rows ticked now are already saved (same date, direction, category, amount, text and loan): only the others
+        // are saved now. A saved one you have since unticked or changed is never saved again or guessed at: say so instead
+        const left = saved.slice(), sameRow = (a, t) => Date.parse(a.created_at) === Date.parse(t.created_at) && a.type === t.type && a.cat === t.cat
+          && Math.abs(Number(a.amt) - Number(t.amt)) < 0.005 && (a.note || "") === (t.note || "") && (a.debt_id || null) === (t.debt_id || null);
+        toSave = rows.filter(a => { const k = left.findIndex(t => sameRow(a, t)); if(k < 0) return true; left.splice(k, 1); return false; });
+        if(left.length){
+          const have = new Set(tx.map(t => t.id)); tx.push(...saved.filter(t => !have.has(t.id)));
+          const miss = await moveLoans(saved); updateBadge();  // the preview stays as you left it
+          if($("importBatches")) $("importBatches").innerHTML = importBatchesHtml();
+          const msg = `Your earlier try had already saved ${saved.length} transaction${saved.length > 1 ? "s" : ""} from this statement, but you unticked or changed ${left.length} of them since, so nothing more was imported. Check them in Activity (or use Delete this upload under Your uploads below), then import the rest.`
+            + (miss ? ` ${miss} loan payment${miss > 1 ? "s" : ""} didn't update the loan: check in Loans.` : "");
+          if($("importStatus")) $("importStatus").textContent = msg;
+          toast("Earlier try had gone through: nothing more imported, see the note above the list"); return;
+        }
+        data = saved; again = true;
+      }
+    }
+    if(toSave.length){
+      src.tried = true;
+      const res = await writeTx("insert", toSave);
+      if(res.error){ toast("Import failed: " + res.error.message); return; }   // the preview stays as it is, to try again
+      data = (data || []).concat(res.data || []);
+    }
+    const have = new Set(tx.map(t => t.id));
+    tx.push(...data.filter(t => !have.has(t.id)));
+    if(importedRows === src) importedRows = [];
+    const loanMiss = await moveLoans(data);
+    const held = data.filter(t => t.needs_review).length;
+    toast((again ? "Your earlier try had gone through · " : "") + `${data.length} transaction(s) imported` + (held ? ` · ${held} over ${money(REVIEW_ABOVE)} waiting in To review` : "") + (loanMiss ? ` · ${loanMiss} loan payment${loanMiss > 1 ? "s" : ""} didn't update the loan: check in Loans` : ""));
+    go(held ? "home" : "activity"); updateBadge();
+  } finally { importingNow = false; if(btn){ btn.disabled = false; btn.textContent = label; } }
 }
 
 // ======================================================
@@ -1434,21 +2101,32 @@ async function importSelected(){
 //        "Received Rs.10000.00 in your Kotak Bank AC 1234 from NAME on 20-11-26.UPI Ref:6349..."
 // Union: "Union Bank of India A/c*1234 Dr Rs3500.00 on 23-11-26 11:43 by MB 1332... Fv.NAME, Bal Rs..."
 //        "A/c *1234 Credited for Rs:10000.00 on 23-11-2026 11:40:43 by Mob Bk ref no 6327... Avl Bal Rs:..."
+// The bank ref (one per payment) keeps each SMS once. It is read from the transaction part of the SMS (the text before
+// the first "Not done by you", "Not U?", "Not you", "If not you", "Avl Bal", "Bal Rs", "Balance Rs", "Never Share" or link)
+// with the first of these that matches. public.sms_ref in supabase/sms_fix.sql (the database side) uses this very list,
+// in this order (\b is written \y there): change both together, or the same SMS is stored twice and To review can't find it.
+//   1. UPI Ref / UPI Ref No / Ref No / RefNo / Ref, an optional : . or #, then 6 or more digits
+//   2. by MB / by Mob Bk / by UPI / by IMPS / by NEFT, an optional "ref no", then 6 or more digits
+//   3. a 12-digit number on its own (a UPI ref), but not one followed by @ (that is a UPI ID)
+const SMS_REF_RES = [/(?:UPI\s*Ref(?:\s*No)?|Ref\s*No|RefNo|Ref)\s*[:.#]?\s*(\d{6,})/i,
+  /\bby\s+(?:MB|Mob\s*Bk|UPI|IMPS|NEFT)\s+(?:ref\s*no\s*)?(\d{6,})/i, /\b(\d{12})\b(?!@)/];
 function parseBankSms(sms){
   const t = String(sms || "").replace(/\s+/g, " ").trim();
   const out = { type: "", amount: 0, party: "", account: "", ref: "", text: t };
   if(!t) return out;
   // keep only the transaction part: drop balance, fraud warnings and links
   const body = t.split(/\b(?:Not done by you|Not U\?|Not you|If not you|Avl\.? Bal|Bal(?:ance)? Rs|Never Share|https?:\/\/)/i)[0];
+  // money out or in: the first of these words. public.sms_dir in supabase/sms_fix.sql uses the same words: change both
   const outAt = body.search(/\b(?:sent|debited|paid|spent|withdrawn|dr)\b/i);
   const inAt = body.search(/\b(?:received|credited|deposited|cr)\b/i);
   if(outAt >= 0 && (inAt < 0 || outAt < inAt)) out.type = "Expense"; else if(inAt >= 0) out.type = "Income";
   const m = body.match(/(?:rs|inr|₹)\s*[.:]?\s*([\d,]+(?:\.\d{1,2})?)/i);
   if(m) out.amount = parseFloat(m[1].replace(/,/g, ""));
   if(/kotak/i.test(t)) out.account = "Kotak"; else if(/union bank/i.test(t)) out.account = "Union";
-  const r = body.match(/(?:UPI\s*Ref(?:\s*No)?|Ref\s*No|RefNo|Ref)\s*[:.#]?\s*(\d{6,})/i) ||
-            body.match(/\bby\s+(?:MB|Mob\s*Bk|UPI|IMPS|NEFT)\s+(?:ref\s*no\s*)?(\d{6,})/i) || body.match(/\b(\d{12})\b/);
-  if(r) out.ref = r[1];
+  // Union's credit SMS doesn't name the bank: "A/c *1234 Credited for Rs:... Avl Bal Rs:..." (and no other bank named)
+  if(!out.account && /\bA\/c\s*\*/i.test(t) && /\b(?:credited|debited)\b/i.test(t) && /\bAvl\.?\s*Bal\.?\s*Rs/i.test(t)
+     && !/\bbank\b/i.test(t) && !BANKS.some(([n, re]) => n !== "Union" && re.test(t))) out.account = "Union";
+  for(const re of SMS_REF_RES){ const r = body.match(re); if(r){ out.ref = r[1]; break; } }
   const tries = out.type === "Income"
     ? [/\bfrom\s+(?:VPA\s+)?(.+?)\s+on\s+\d/i, /\bfrom\s+(?:VPA\s+)?([^.,;]+)/i]
     : [/\bto\s+(?:VPA\s+)?(.+?)\s+on\s+\d/i, /\bby\s+(?:MB|UPI|IMPS|NEFT)\s+\d{6,}\s+([^,]+)/i, /;\s*(.+?)\s+credited/i, /\btrf to\s+(.+?)\s+ref/i, /\bto\s+(?:VPA\s+)?([^.,;]+)/i];
@@ -1463,7 +2141,23 @@ function matchClient(p){
   const first = lower.split(" ")[0];
   return clients.find(c => { const n = String(c.name).toLowerCase(); return n.includes(lower) || lower.includes(n) || (first.length > 2 && n.includes(first)); }) || null;
 }
-function suggestCat(p){
+// your own name as your bank shows it (saved from a statement or the SMS setup), plus payees you already filed as Self Transfer
+function smsHolderNames(){
+  let saved = ""; try{ saved = localStorage.getItem("nf_holder_name") || ""; }catch(e){}
+  const filed = tx.filter(t => t.cat === NOT_COUNTED).map(t => String(t.note || "").split(" · ")[0]);
+  return [...new Set([saved, ...filed].map(s => String(s).trim()).filter(s => s && !/^(?:from bank sms|imported from statement|no description)$/i.test(s)))];
+}
+function smsIsSelf(p, strict){ return !!p.party && smsHolderNames().some(h => sameName(p.party, h, strict)); }
+// money in with no sender name (Union's credit SMS) that is the other half of money you sent yourself:
+// the same amount out to your own name (saved, or waiting in To review) within 30 minutes
+function smsSelfLeg(p, when, strict){
+  if(p.type !== "Income" || p.party || !when) return false;
+  const near = (amt, d) => Math.abs(Number(amt) - p.amount) < 0.01 && Math.abs(d - when) < 30 * 60e3;
+  return tx.some(t => t.type === "Expense" && t.cat === NOT_COUNTED && near(t.amt, txDate(t)))
+      || inboxItems().some(x => x.p.type === "Expense" && near(x.p.amount, x.when) && smsIsSelf(x.p, strict));
+}
+function suggestCat(p, when){
+  if(smsIsSelf(p) || smsSelfLeg(p, when)) return NOT_COUNTED;          // between your own accounts: not income or spending
   if(p.type === "Income") return matchClient(p) ? "Freelance Payment" : (p.party ? guessCategory(titleCase(p.party), "Income") : "Other");
   return p.party ? guessCategory(titleCase(p.party), "Expense") : "Other";
 }
@@ -1477,34 +2171,83 @@ async function loadInbox(){
   const started = Date.now(), gen = sessionGen;
   const { data, error } = await sb.from("sms_inbox").select("*").order("received_at", { ascending: true });
   if(gen !== sessionGen) return;                 // logged out meanwhile
-  hasInbox = !error;
-  const stale = i => (removedAt.get(i.id) || 0) >= started || (!!i.ref && (removedAt.get("ref:" + i.ref) || 0) >= started);
+  if(error && !isMissingSchema(error)){          // offline or a blip: keep the To review list (and hasInbox) you already had
+    console.error(error);
+    if(!$("toast").classList.contains("show")) toast("Couldn't load SMS inbox, check your internet");   // quiet: never over another message
+    return;
+  }
+  hasInbox = !error; saveSchemaCache({ hasInbox });
+  const refAt = i => { const k = "ref:" + i.ref;                // removed by ref: per direction (a reversal has the payment's ref)
+    return Math.max(removedAt.get(k) || 0, removedAt.has(k + ":Expense") || removedAt.has(k + ":Income") ? removedAt.get(k + ":" + parseBankSms(i.sms).type) || 0 : 0); };
+  const stale = i => (removedAt.get(i.id) || 0) >= started || (!!i.ref && refAt(i) >= started);
   inbox = (error ? [] : (data || [])).filter(i => !stale(i));
   inboxLoadedAt = Date.now();
 }
-// coming back to the app (e.g. after a payment): pick up SMS that arrived while it was in the background
-document.addEventListener("visibilitychange", async () => {
-  if(document.visibilityState !== "visible" || !currentUser || Date.now() - inboxLoadedAt < 15e3) return;
-  await trackLoad(loadInbox()); renderAll(); refreshSmsSheet();
-});
+// coming back to the app (after a payment, or a phone left open): reload what may have changed elsewhere, SMS included.
+// The Import screen (a statement being checked) and an open sheet are never rebuilt then: only the badge is updated,
+// and the screen behind a sheet is repainted once the sheet closes.
+let refreshedAt = 0, viewStale = false;
+async function refreshOnReturn(){
+  if(document.visibilityState !== "visible" || !currentUser || Date.now() - refreshedAt < 15e3) return;
+  const gen = sessionGen; refreshedAt = Date.now();
+  try{ await trackLoad(Promise.all([loadTx(), loadClients(), loadOwes(), loadInbox()])); }catch(e){ console.error(e); }
+  if(gen !== sessionGen || !currentUser) return;  // logged out meanwhile
+  if(view === "import" || !$("sheetWrap").classList.contains("hidden")){ viewStale = true; updateBadge(); }
+  else renderAll();
+  refreshSmsSheet();
+}
+document.addEventListener("visibilitychange", refreshOnReturn);
+new MutationObserver(() => {
+  if(viewStale && view !== "import" && $("sheetWrap").classList.contains("hidden")){ viewStale = false; renderView(view); }
+}).observe($("sheetWrap"), { attributes: true, attributeFilter: ["class"] });
 function inboxItems(){
   return inbox.map(i => ({ i, p: parseBankSms(i.sms), when: new Date(i.received_at) })).filter(x => x.p.amount > 0 && x.p.type);
 }
-// returns false if any delete failed (e.g. no network): those rows stay in To review and are not marked as removed
-async function removeInbox(ids, ref){
-  ids = ids.filter(Boolean);
-  const done = []; let ok = true, refDone = false;
-  for(const id of ids){ const { error } = await sb.from("sms_inbox").delete().eq("id", id); if(error) ok = false; else done.push(id); }
-  // also any copy of the same SMS (same bank ref) that reached the inbox after this page loaded it
-  if(ref){ const { error } = await sb.from("sms_inbox").delete().eq("ref", ref); if(error) ok = false; else refDone = true; }
+// inbox rows that aren't a payment we can read (no amount, or not clearly money in or out): never counted or approved,
+// only shown in To review so you can add the payment yourself or remove the SMS
+function unreadInbox(){ return inbox.filter(i => { const p = parseBankSms(i.sms); return !(p.amount > 0 && p.type); }); }
+// Deletes inbox rows by id; each one must really be gone afterwards (a delete can succeed and remove nothing).
+// Then, by bank ref, any copy of the same SMS that reached the inbox after this page loaded it; with type ("Expense" /
+// "Income") only copies going that way: a reversal or refund carries the bank ref of the payment it undoes.
+// Returns false if any of the ids is still there (e.g. no network): those rows stay in To review, not marked as removed
+async function removeInbox(ids, ref, type){
+  ids = [...new Set(ids.filter(Boolean))];
+  const done = []; let refDone = false, refOk = true;
+  for(const id of ids){
+    const del = await sb.from("sms_inbox").delete().eq("id", id).select("id");
+    if(del.error) continue;
+    if(!(del.data || []).some(r => r.id === id)){                 // nothing came back: fine only if it was already gone
+      const chk = await sb.from("sms_inbox").select("id").eq("id", id);
+      if(chk.error || (chk.data || []).some(r => r.id === id)) continue;
+    }
+    done.push(id);
+  }
+  if(ref){
+    let del;
+    if(type){
+      const sel = await sb.from("sms_inbox").select("id,sms").eq("ref", ref);
+      del = sel.error ? sel : { data: [] };
+      for(const r of sel.error ? [] : (sel.data || []).filter(r => !done.includes(r.id) && parseBankSms(r.sms).type === type)){
+        const d = await sb.from("sms_inbox").delete().eq("id", r.id).select("id");
+        if(d.error){ del = d; break; } del.data.push(...(d.data || []));
+      }
+    } else del = await sb.from("sms_inbox").delete().eq("ref", ref).select("id");
+    if(del.error) refOk = false;
+    else { refDone = true; (del.data || []).forEach(r => { if(!done.includes(r.id)) done.push(r.id); }); }
+  }
   const now = Date.now();
-  done.forEach(id => removedAt.set(id, now)); if(refDone) removedAt.set("ref:" + ref, now);
-  inbox = inbox.filter(i => !done.includes(i.id) && !(refDone && i.ref === ref));
-  if(refDone) return true;                       // every copy of this SMS is gone
-  if(!ids.length) return !ref;                   // nothing to remove by id; only the ref delete could have failed
-  return ids.every(id => done.includes(id));
+  done.forEach(id => removedAt.set(id, now)); if(refDone) removedAt.set("ref:" + ref + (type ? ":" + type : ""), now);
+  inbox = inbox.filter(i => !done.includes(i.id) && !(refDone && i.ref === ref && (!type || parseBankSms(i.sms).type === type)));
+  return ids.length ? ids.every(id => done.includes(id)) : refOk;   // no ids: only the ref delete could have failed
 }
-function inboxIdsFor(ref, id){ return inbox.filter(i => i.id === id || (ref && i.ref === ref)).map(i => i.id); }
+// every To review copy of one SMS: its inbox id, else its bank ref (as stored, or read again from the text, since rows
+// stored before supabase/sms_fix.sql may have none) going the same way as text (a reversal has the payment's ref), else
+// (an SMS with no ref) the very same text
+function inboxIdsFor(ref, id, text){
+  const dir = ref && text ? parseBankSms(text).type : "";
+  return inbox.filter(i => i.id === id || (ref ? (i.ref === ref || parseBankSms(i.sms).ref === ref) && (!dir || parseBankSms(i.sms).type === dir) : !!text && parseBankSms(i.sms).text === text)).map(i => i.id);
+}
+function smsInboxCopy(p){ const ids = inboxIdsFor(p.ref, null, p.text); return inbox.find(i => i.id === ids[0]) || null; }
 
 function statementReviewHtml(){
   const items = tx.filter(t => t.needs_review).sort((a, b) => txDate(b) - txDate(a));
@@ -1538,6 +2281,7 @@ function openStmtReview(id){
     <label class="field"><span>Why was it used? (optional)</span><input class="input" id="stWhy" placeholder="e.g. rent for November" autocomplete="off"></label>
     <div class="field"><span>Category (tap to change)</span><div class="cats" id="stCats"></div></div>
     <div style="position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));margin:16px -18px calc(-18px - env(safe-area-inset-bottom));padding:12px 18px calc(18px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);z-index:2">
+      <div id="stLoans"></div>
       <button class="btn btn-primary" style="width:100%" onclick="confirmStmt(stmtForm.cat)">✓ Accept</button>
       <div style="display:flex;gap:10px;margin-top:10px">
         <button class="btn btn-soft btn-sm" style="flex:1" onclick="closeSheet()">Decide later</button>
@@ -1556,26 +2300,95 @@ function paintStmtType(){
 function paintStmtCats(current){
   const list = stmtForm.type === "Income" ? IN_CATS : OUT_CATS;
   $("stCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${n === current ? "on" : ""}" onclick="pickStmtCat(${esc(JSON.stringify(n))})"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+  if($("stLoans")) $("stLoans").innerHTML = "";          // a new category or type: the loan question goes until Accept asks again
 }
-async function confirmStmt(cat){
+// a statement entry saved as EMI/Debt is a payment towards a loan. null: nothing to link (not EMI/Debt, money in, already
+// linked, no open loans). Otherwise the open loans it could be for, the one it surely is (the only open loan whose EMI is
+// exactly this amount and that was already in the app on that day, as in the import preview), and a payment already linked
+// to a loan for the same amount within 3 days (maybe this very payment). An imported entry is never "surely" a loan's:
+// the import preview already asked which loan it pays, and "Not linked" there (or a loan added later, whose "already paid"
+// usually has it) must not be undone by ✓ or Accept all, so you are asked again
+function stmtLoanPick(t){
+  if(!hasDebtLink || !t || t.debt_id || t.type === "Income" || t.cat !== "EMI/Debt") return null;
+  const open = owes.filter(o => loanLeft(o) > 0); if(!open.length) return null;
+  const amt = Number(t.amt), same = v => Math.abs(Number(v) - amt) < 0.01;
+  const seen = tx.find(x => x.id !== t.id && x.debt_id && same(x.amt) && Math.abs(txDate(x) - txDate(t)) < 3 * 864e5) || null;
+  const emi = hasLoanCols ? open.filter(o => Number(o.emi_amount) > 0 && same(o.emi_amount) && !(o.created_at && ymd(new Date(o.created_at)) > ymd(txDate(t)))) : [];
+  return { open, seen, auto: emi.length === 1 && !seen && !t.import_batch ? emi[0] : null };
+}
+// "Which loan did you pay?" in the review sheet, the same choice the SMS sheet shows
+function askStmtLoan(pick){
+  const el = $("stLoans"); if(!el) return;
+  const sl = pick.seen && owes.find(o => o.id === pick.seen.debt_id);
+  el.innerHTML = (sl ? `<div class="demo-bar" style="margin:0 0 10px">You already logged ${money(pick.seen.amt)} to ${esc(sl.name)} on ${esc(txDate(pick.seen).toLocaleDateString("en-IN", { day:"numeric", month:"short" }))}. If this is the same payment, tap Remove.</div>` : "")
+    + `<div class="field" style="margin:0 0 10px"><span>Which loan did you pay?</span><div class="chips" style="flex-wrap:wrap;padding-top:0">
+      ${pick.open.map(o => `<button class="chip ${pick.auto === o ? "on" : ""}" onclick="confirmStmt('EMI/Debt', '${esc(o.id)}')">${loanKind(o)[1]} ${esc(o.name)}${hasLoanCols && o.emi_amount ? " · " + money(o.emi_amount) : ""}</button>`).join("")}
+      <button class="chip" onclick="confirmStmt('EMI/Debt', '')">Not one of these</button></div></div>`;
+}
+// confirms statement entry t (with the changes in row) as a payment towards loan o: one update links it and takes it out of
+// To review, only while it still waits there (so it is never linked twice), then the loan's paid amount goes up by it.
+// If the loan can't be updated, the entry goes back to To review as it was. True when both are saved.
+async function linkStmtLoan(t, row, o){
+  const { data, error } = await sb.from("transactions").update({ ...row, debt_id: o.id, needs_review: false }).eq("id", t.id).eq("needs_review", true).select();
+  if(error){ toast("Couldn't save: " + error.message); return false; }
+  if(!data || !data[0]){ toast("This entry was already confirmed or removed on another device. Reload to see it"); return false; }
+  const i = tx.findIndex(x => x.id === t.id); if(i >= 0) tx[i] = data[0];
+  if(await adjustLoanPaid(o.id, Number(data[0].amt))) return true;
+  const back = { debt_id: null, needs_review: true }; Object.keys(row).forEach(k => { back[k] = t[k]; });
+  const u = await sb.from("transactions").update(back).eq("id", t.id).select();
+  if(!u.error && u.data && u.data[0] && i >= 0) tx[i] = u.data[0];
+  renderAll();
+  toast(u.error ? `Saved, but ${o.name}'s paid amount didn't update: check it in Loans` : `Couldn't update ${o.name}, so it's still in To review. Try again`);
+  return false;
+}
+function stmtLoanMsg(o, amt){ const nl = loanLeft(o); return nl > 0 ? `${o.name}: ${money(amt)} paid · ${money(nl)} left` : `${o.name} is fully paid 🎉`; }
+// cat: the category to save. loanId comes from the loan question: a loan's id, or "" for "Not one of these";
+// without it, an EMI/Debt payment asks which loan it was first
+async function confirmStmt(cat, loanId){
   const f = stmtForm; if(!f || f.saving) return;
   const amt = num($("stAmt").value); if(!amt){ toast("Enter an amount"); return; }
   const note = [$("stNote").value.trim(), $("stWhy").value.trim()].filter(Boolean).join(" · ") || "Imported from statement";
-  f.saving = true;
+  const t = tx.find(x => x.id === f.id), pick = t ? stmtLoanPick({ ...t, type: f.type, cat, amt }) : null;
+  if(pick && loanId === undefined){
+    if($("stLoans") && $("stLoans").innerHTML) toast("Tap the loan you paid, or Not one of these");
+    askStmtLoan(pick); return;
+  }
+  let o = null;
+  if(loanId && t && !t.debt_id && hasDebtLink && cat === "EMI/Debt" && f.type !== "Income"){   // the loan you picked
+    o = owes.find(x => x.id === loanId);
+    if(!o){ toast("That loan was deleted, pick again"); if(pick) askStmtLoan(pick); else if($("stLoans")) $("stLoans").innerHTML = ""; return; }
+  }
+  if(acceptingStmt.has(f.id)){ toast("It's being saved right now"); return; }
+  f.saving = true; acceptingStmt.add(f.id);
   try{
-    const { data, error } = await sb.from("transactions").update({ cat, type: f.type, amt, note, needs_review: false }).eq("id", f.id).select();
-    if(error){ toast("Couldn't save: " + error.message); return; }
-    const i = tx.findIndex(x => x.id === f.id); if(i >= 0 && data && data[0]) tx[i] = data[0];
+    if(o){ if(!await linkStmtLoan(t, { cat, type: f.type, amt, note }, o)) return; }
+    else{
+      const { data, error } = await sb.from("transactions").update({ cat, type: f.type, amt, note, needs_review: false }).eq("id", f.id).select();
+      if(error){ toast("Couldn't save: " + error.message); return; }
+      const i = tx.findIndex(x => x.id === f.id); if(i >= 0 && data && data[0]) tx[i] = data[0];
+      if(t && t.debt_id && amt !== Number(t.amt) && await adjustLoanPaid(t.debt_id, amt - Number(t.amt)) === false) o = false;   // already linked: its loan moves with the amount
+    }
+    rememberPicks([{ note, type: f.type }], cat);
     if(stmtForm === f) closeSheet();
-    renderAll(); toast(`Accepted ${money(amt)} · ${cat}`);
-  } finally { f.saving = false; }
+    renderAll(); toast(`Accepted ${money(amt)} · ` + (o ? stmtLoanMsg(o, amt) : o === false ? "but the loan's paid amount didn't update: check it in Loans" : cat));
+  } finally { f.saving = false; acceptingStmt.delete(f.id); }
 }
 const acceptingStmt = new Set();
 async function acceptStmt(id, quiet){
   if(acceptingStmt.has(id)) return false;
   const t = tx.find(x => x.id === id); if(!t || !t.needs_review) return false;
+  const pick = stmtLoanPick(t);
+  if(pick && !pick.auto){                                   // an EMI whose loan isn't sure (every imported one): ask which
+    if(!quiet){ openStmtReview(id); askStmtLoan(pick); }
+    return false;
+  }
   acceptingStmt.add(id);
   try{
+    if(pick){                                               // the only open loan with an EMI of this amount: link it
+      if(!await linkStmtLoan(t, {}, pick.auto)) return false;
+      if(!quiet){ renderAll(); toast(`Accepted ${money(t.amt)} · ` + stmtLoanMsg(pick.auto, t.amt)); }
+      return true;
+    }
     const { data, error } = await sb.from("transactions").update({ needs_review: false }).eq("id", id).select();
     if(error){ toast("Couldn't accept: " + error.message); return false; }
     const i = tx.findIndex(x => x.id === id); if(i >= 0) tx[i] = (data && data[0]) || { ...t, needs_review: false };
@@ -1588,46 +2401,90 @@ async function acceptAllStmt(){
   if(acceptingAllStmt) return;
   acceptingAllStmt = true;
   try{
-    let n = 0;
-    for(const t of tx.filter(x => x.needs_review)) if(await acceptStmt(t.id, true)) n++;
-    renderAll(); toast(`${n} accepted`);
+    let n = 0, linked = 0, ask = 0;
+    for(const { id } of tx.filter(x => x.needs_review)){
+      const t = tx.find(x => x.id === id); if(!t || !t.needs_review) continue;
+      const pick = stmtLoanPick(t);
+      if(pick && !pick.auto){ ask++; continue; }            // an EMI that needs you to pick its loan: left in To review
+      if(await acceptStmt(id, true)){ n++; if(pick) linked++; }
+    }
+    renderAll();
+    toast(`${n} accepted` + (linked ? ` · ${linked} added to ${linked > 1 ? "their loans" : "its loan"}` : "")
+          + (ask ? ` · ${ask} EMI${ask > 1 ? "s" : ""} left: tap ${ask > 1 ? "each" : "it"} to choose the loan` : ""));
   } finally { acceptingAllStmt = false; }
 }
 async function removeStmtEntry(){
   const f = stmtForm; if(!f || f.saving) return;
-  f.saving = true;
+  if(acceptingStmt.has(f.id)){ toast("It's being saved right now"); return; }
+  f.saving = true; acceptingStmt.add(f.id);
   try{
+    const t = tx.find(x => x.id === f.id);
     const { error } = await sb.from("transactions").delete().eq("id", f.id);
     if(error){ toast("Couldn't remove: " + error.message); return; }
     tx = tx.filter(x => x.id !== f.id);
+    const loanOk = t && t.debt_id ? await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false : true;   // it was a loan payment: take it off the loan too
     if(stmtForm === f) closeSheet();
-    renderAll(); toast("Removed");
-  } finally { f.saving = false; }
+    renderAll(); toast(loanOk ? "Removed" : "Removed, but the loan's paid amount didn't update: check it in Loans");
+  } finally { f.saving = false; acceptingStmt.delete(f.id); }
 }
 function reviewCardHtml(){
-  const items = inboxItems();
-  if(!items.length) return "";
-  const out = items.filter(x => x.p.type === "Expense").reduce((s,x) => s + x.p.amount, 0);
-  const inc = items.filter(x => x.p.type === "Income").reduce((s,x) => s + x.p.amount, 0);
+  const items = inboxItems(), bad = unreadInbox();
+  if(!items.length && !bad.length) return "";
+  // your own-account transfers are left out of the totals: they are not counted even once approved
+  const sum = type => items.filter(x => x.p.type === type && suggestCat(x.p, x.when) !== NOT_COUNTED).reduce((s,x) => s + x.p.amount, 0);
+  const out = sum("Expense"), inc = sum("Income");
+  const totals = [out ? money(out) + " out" : "", inc ? money(inc) + " in" : ""].filter(Boolean).join(" · ");
   return `<div class="card review">
-    <div class="card-h"><h3>📥 ${items.length} payment${items.length > 1 ? "s" : ""} to review</h3>
+    <div class="card-h"><h3>📥 ${items.length ? `${items.length} payment${items.length > 1 ? "s" : ""} to review` : `${bad.length} bank SMS to check`}</h3>
       ${items.length > 1 ? `<button class="link" onclick="approveAll()">Approve all</button>` : ""}</div>
-    <div class="muted" style="font-size:13px;margin:-6px 2px 4px">${[out ? money(out) + " out" : "", inc ? money(inc) + " in" : ""].filter(Boolean).join(" · ")}, from your bank SMS. Not counted until you approve.</div>
+    ${items.length ? `<div class="muted" style="font-size:13px;margin:-6px 2px 4px">${totals ? totals + ", from" : "From"} your bank SMS. Not counted until you approve.</div>` : ""}
     ${items.map(reviewRow).join("")}
+    ${bad.map(unreadSmsRow).join("")}
   </div>`;
 }
 function reviewRow({ i, p, when }){
-  const cat = suggestCat(p), c = catMeta(cat, p.type), isIn = p.type === "Income";
+  const cat = suggestCat(p, when), c = catMeta(cat, p.type), isIn = p.type === "Income", dup = smsSavedTx(p, when);
   return `<div class="rv">
     <button class="rv-main" onclick="reviewInbox('${esc(i.id)}')">
       <span class="ico" style="background:${c.color}22">${c.icon}</span>
       <span class="tx-main"><span class="tx-title"><span class="${isIn ? "paid" : ""}">${isIn ? "+" : "−"}${money(p.amount)}</span> · ${esc(titleCase(p.party) || (isIn ? "Money in" : "Payment"))}</span>
-        <span class="tx-sub">${esc(cat)} · ${esc(p.account || "Bank")} · ${esc(dayLabel(when))}, ${esc(timeLabel(when))}</span></span>
+        <span class="tx-sub">${dup ? `<span style="color:var(--amber)">Looks already saved</span> · ` : ""}${esc(cat)} · ${esc(p.account || "Bank")} · ${esc(dayLabel(when))}, ${esc(timeLabel(when))}</span></span>
     </button>
     <button class="rv-ok" onclick="approveInbox('${esc(i.id)}')" aria-label="Approve">✓</button>
   </div>`;
 }
-function needsChoice(p){ return suggestCat(p) === "EMI/Debt" && owes.some(o => loanLeft(o) > 0); }
+// an SMS we couldn't read as a payment: its first 80 characters, Add manually (the normal add form) and Remove
+function unreadSmsRow(i){
+  const t = String(i.sms || "").replace(/\s+/g, " ").trim(), when = new Date(i.received_at);
+  return `<div class="rv" style="flex-wrap:wrap">
+    <div class="rv-main">
+      <span class="ico" style="background:#94A3B822">💬</span>
+      <span class="tx-main"><span class="tx-title">Couldn't read this SMS</span>
+        <span class="tx-sub" style="white-space:normal">${esc(t.length > 80 ? t.slice(0, 80) + "…" : t)}</span>
+        <span class="tx-sub">${esc(dayLabel(when))}, ${esc(timeLabel(when))} · not counted</span></span>
+    </div>
+    <div style="display:flex;gap:8px;flex-basis:100%;padding:0 0 6px 54px">
+      <button class="btn btn-soft btn-sm" onclick="addUnreadSms('${esc(i.id)}')">Add manually</button>
+      <button class="btn btn-danger btn-sm" onclick="armThen(this, () => removeUnreadSms('${esc(i.id)}'))">Remove</button></div>
+  </div>`;
+}
+// Add manually: the normal add form, set to the day the SMS came (the SMS stays in To review until you remove it)
+function addUnreadSms(id){
+  const i = inbox.find(x => x.id === id); if(!i) return;
+  openTx();
+  const d = new Date(i.received_at); if($("txDate") && !isNaN(d)) $("txDate").value = ymd(d);
+}
+async function removeUnreadSms(id){
+  const removed = await removeInbox([id], "");
+  renderAll(); toast(removed ? "Removed from To review" : "Couldn't remove it, check your connection and try again");
+}
+// what ✓ and Approve all can't decide for you: "loan" (an EMI: which loan), "self" (your own account only because a name
+// initial matched, "N Dangeti" for "Dangeti Nitish": never saved as not counted without you), else ""
+function needsChoice(p, when){
+  const cat = suggestCat(p, when);
+  if(cat === "EMI/Debt" && owes.some(o => loanLeft(o) > 0)) return "loan";
+  return cat === NOT_COUNTED && !smsIsSelf(p, true) && !smsSelfLeg(p, when, true) ? "self" : "";
+}
 const approving = new Set();   // inbox ids being approved right now: a second tap must not save them twice
 let approvingAll = false;
 async function approveInbox(id, quiet){
@@ -1636,26 +2493,34 @@ async function approveInbox(id, quiet){
   try{
     if(!dataSettled) await dataReady;                                      // clients and loans are needed to approve correctly
     const x = inboxItems().find(y => y.i.id === id); if(!x) return false;
-    if(needsChoice(x.p)){                                                  // an EMI needs you to pick the loan
+    const why = needsChoice(x.p, x.when);
+    if(why){                                                               // an EMI needs you to pick the loan (or: your own account?)
       if($("sheetWrap").classList.contains("hidden")) reviewInbox(id);     // never cover a sheet opened while waiting
-      else if(!quiet) toast("This EMI needs a loan: tap it in To review to choose");
+      else if(!quiet) toast(why === "loan" ? "This EMI needs a loan: tap it in To review to choose" : "Is this your own account? Tap it in To review to choose");
       return false;
     }
     const g = { inboxId: id, p: x.p };
     if(inboxKeys(g).some(k => savedInbox.has(k))){                        // already saved earlier, only the delete failed
-      const removed = await removeInbox([id], x.i.ref); renderAll();
+      const removed = await removeInbox(inboxIdsFor(x.p.ref, id, x.p.text), x.p.ref || x.i.ref, x.p.type); renderAll();
       if(!quiet) toast(removed ? "Removed from To review (it was already saved)" : "Still couldn't remove it, check your connection");
       return false;
     }
+    // probably saved already (e.g. from the SMS sheet, or by hand): never count it twice. It stays in To review, where
+    // its sheet shows the match: remove it there, or save it if it really is a second payment
+    if(smsSavedTx(x.p, x.when)){
+      dupSkipped++;
+      if(!quiet){ if($("sheetWrap").classList.contains("hidden")) reviewInbox(id); else toast("This looks already saved: tap it in To review to check"); }
+      return false;
+    }
     return await withInboxBusy(g, async () => {
-      const cat = suggestCat(x.p), cl = matchClient(x.p), isIn = x.p.type === "Income";
+      const cat = suggestCat(x.p, x.when), cl = matchClient(x.p), isIn = x.p.type === "Income";
       const row = { user_id: currentUser.id, type: x.p.type, cat, amt: x.p.amount,
                     note: [titleCase(x.p.party), x.p.account].filter(Boolean).join(" · ") || "From bank SMS",
-                    client_id: isIn && cl ? cl.id : null, payment_type: isIn ? "Full" : null, created_at: x.when.toISOString() };
+                    client_id: isIn && cl && cat !== NOT_COUNTED ? cl.id : null, payment_type: isIn ? "Full" : null, created_at: x.when.toISOString() };
       const r = await writeTx("insert", row);
       if(r.error){ toast("Couldn't save: " + r.error.message); return false; }
-      tx.push(r.data[0]); markSaved(g);
-      const removed = await removeInbox([id], x.i.ref);
+      tx.push(r.data[0]); smsTxSource.set(r.data[0].id, smsSourceOf(x.p)); markSaved(g);
+      const removed = await removeInbox(inboxIdsFor(x.p.ref, id, x.p.text), x.p.ref || x.i.ref, x.p.type);
       if(!removed) partialApprove++;
       afterSmsSaved(g);
       if(!quiet) toast(removed ? `Approved ${money(x.p.amount)} · ${cat}` : `Approved ${money(x.p.amount)}, but it's still in To review: remove it there`);
@@ -1668,15 +2533,18 @@ async function approveAll(){
   approvingAll = true;
   try{ if(!dataSettled) await dataReady; await approveAllNow(); } finally { approvingAll = false; }
 }
-let partialApprove = 0;
+let partialApprove = 0, dupSkipped = 0;
 async function approveAllNow(){
-  let n = 0, skipped = 0; partialApprove = 0;
+  let n = 0, skipped = 0, unsure = 0; partialApprove = 0; dupSkipped = 0;
   for(const x of inboxItems()){
-    if(needsChoice(x.p)){ skipped++; continue; }
+    const why = needsChoice(x.p, x.when);
+    if(why){ if(why === "loan") skipped++; else unsure++; continue; }
     if(await approveInbox(x.i.id, true)) n++;
   }
   renderAll();
   toast(`${n} approved` + (skipped ? ` · ${skipped} EMI${skipped > 1 ? "s" : ""} left to match with a loan` : "")
+        + (unsure ? ` · ${unsure} left for you to check: your own account?` : "")
+        + (dupSkipped ? ` · ${dupSkipped} skipped as already saved (still in To review to check)` : "")
         + (partialApprove ? ` · ${partialApprove} still in To review (no connection), tap ✓ to clear` : ""));
 }
 function reviewInbox(id){
@@ -1693,7 +2561,7 @@ function openSmsFromHash(){
   history.replaceState(null, "", location.pathname + location.search);   // so a reload doesn't open it again
   const p = parseBankSms(raw);
   if(!p.amount || !p.type){ toast("That SMS doesn't look like a payment"); return; }
-  const queued = inbox.find(i => p.ref && i.ref === p.ref);              // the automation already put it in the inbox
+  const queued = smsInboxCopy(p);                                        // the automation already put it in the inbox
   openSmsSheet(p, { inboxId: queued ? queued.id : null, when: queued ? new Date(queued.received_at) : new Date() });
 }
 window.addEventListener("hashchange", async () => {
@@ -1707,7 +2575,7 @@ function openSmsSheet(p, opts){
   opts = opts || {};
   const party = titleCase(p.party), isIn = p.type === "Income", client = matchClient(p);
   const when = opts.when || new Date();
-  smsForm = { p, party, client: client ? client.id : "", pay: "Full", guess: suggestCat(p), inboxId: opts.inboxId || null, when };
+  smsForm = { p, party, client: client ? client.id : "", pay: "Full", guess: suggestCat(p, when), inboxId: opts.inboxId || null, when };
   const bank = p.account ? p.account + " Bank" : "your bank";
   const ago = Date.now() - when < 120e3 ? "just now" : dayLabel(when) + ", " + timeLabel(when);
   openSheet(`
@@ -1723,11 +2591,18 @@ function openSmsSheet(p, opts){
     <div id="sActs"></div>`);
   paintSmsExtras(); paintSmsCats();
 }
+// probably already saved: a transaction with the same direction and amount within 2 hours of this SMS. One this page
+// saved from a different SMS (another bank ref) is not a match: two equal payments close together are both real
+const smsTxSource = new Map();   // transaction id → the SMS it was saved from (its bank ref, else its text); this page only
+function smsSourceOf(p){ return p.ref || p.text; }
+function smsSavedTx(p, when){
+  return tx.find(t => t.type === p.type && Math.abs(Number(t.amt) - p.amount) < 0.01 && Math.abs(txDate(t) - when) < 2 * 3600e3
+    && (!smsTxSource.has(t.id) || smsTxSource.get(t.id) === smsSourceOf(p))) || null;
+}
 // the parts of the sheet that depend on your saved data; painted again once it has loaded
 function paintSmsExtras(){
   const f = smsForm, p = f.p, isIn = p.type === "Income";
-  // probably already saved: same amount and direction within 2 hours of this SMS
-  const dup = tx.find(t => t.type === p.type && Math.abs(Number(t.amt) - p.amount) < 0.01 && Math.abs(txDate(t) - f.when) < 2 * 3600e3);
+  const dup = smsSavedTx(p, f.when);
   $("sDup").innerHTML = dup ? `<div class="demo-bar" style="margin:12px 0 0">You already saved ${money(p.amount)} ${isIn ? "money in" : "money out"} around this time. If it's the same payment, remove this one below.</div>` : "";
   $("sClientRow").innerHTML = isIn && clients.length ? `<div class="row2">
       <label class="field"><span>Client</span><select class="input" id="sClient" onchange="smsForm.client=this.value; smsForm.clientTouched=true"><option value="">No client</option>${clients.map(c => `<option value="${esc(c.id)}" ${f.client === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
@@ -1740,10 +2615,10 @@ function paintSmsExtras(){
 function refreshSmsSheet(){
   const f = smsForm;
   if(!f || f.saving || $("sheetWrap").classList.contains("hidden") || !$("sCats")) return;   // closed, saving, or another sheet is open
-  const queued = inbox.find(i => f.p.ref && i.ref === f.p.ref);          // the automation's To review copy of this SMS
+  const queued = smsInboxCopy(f.p);                                      // the automation's To review copy of this SMS
   if(queued && !f.inboxId){ f.inboxId = queued.id; f.when = new Date(queued.received_at); }
   if(!f.clientTouched){ const cl = matchClient(f.p); if(cl && !f.client) f.client = cl.id; }   // never undo the user's own choice
-  f.guess = suggestCat(f.p);
+  f.guess = suggestCat(f.p, f.when);
   paintSmsExtras(); paintSmsCats();
 }
 function paintSmsCats(){
@@ -1790,12 +2665,12 @@ async function pickSmsCat(cat){
 async function saveSms(cat, f = smsForm, amt = num($("sAmt").value)){
   const isIn = f.p.type === "Income";
   const row = { user_id: currentUser.id, type: f.p.type, cat, amt, note: smsNote() || "From bank SMS",
-                client_id: isIn ? (f.client || null) : null, payment_type: isIn ? f.pay : null, created_at: f.when.toISOString() };
+                client_id: isIn && cat !== NOT_COUNTED ? (f.client || null) : null, payment_type: isIn ? f.pay : null, created_at: f.when.toISOString() };
   await withInboxBusy(f, async () => {
     const r = await writeTx("insert", row);
     if(r.error){ toast("Couldn't save: " + r.error.message); return; }
-    tx.push(r.data[0]); markSaved(f);
-    const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId), f.p.ref);
+    tx.push(r.data[0]); smsTxSource.set(r.data[0].id, smsSourceOf(f.p)); markSaved(f);
+    const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId, f.p.text), f.p.ref, f.p.type);
     afterSmsSaved(f);
     toast(removed ? `Saved ${money(amt)} · ${cat}` : `Saved ${money(amt)}, but it's still in To review: remove it there`);
   });
@@ -1805,7 +2680,7 @@ async function saveSms(cat, f = smsForm, amt = num($("sAmt").value)){
 // The check and the claim happen in one synchronous step, so whichever path gets there first wins.
 const busyInbox = new Set();
 const savedInbox = new Set();   // saved as a transaction, but its To review copy could not be deleted yet
-function inboxKeys(f){ return [f.inboxId, f.p.ref ? "ref:" + f.p.ref : ""].filter(Boolean); }
+function inboxKeys(f){ return [f.inboxId, f.p.ref ? "ref:" + f.p.ref + ":" + f.p.type : ""].filter(Boolean); }   // a reversal has its payment's ref
 function smsAlreadyHandled(f){ return inboxKeys(f).some(k => busyInbox.has(k) || savedInbox.has(k)) || !!(f.inboxId && removedAt.has(f.inboxId)); }
 function markSaved(f){ inboxKeys(f).forEach(k => savedInbox.add(k)); }
 async function withInboxBusy(f, run, quiet){
@@ -1816,7 +2691,7 @@ async function withInboxBusy(f, run, quiet){
   const keys = inboxKeys(f); keys.forEach(k => busyInbox.add(k));
   try{ return await run(); } finally { keys.forEach(k => busyInbox.delete(k)); }
 }
-function sameSmsPayment(a, b){ return !!((a.inboxId && a.inboxId === b.inboxId) || (a.p.ref && a.p.ref === b.p.ref)); }
+function sameSmsPayment(a, b){ return !!((a.inboxId && a.inboxId === b.inboxId) || (a.p.ref && a.p.ref === b.p.ref && a.p.type === b.p.type)); }
 // after f was saved or removed: close its sheet, and also any other open sheet for the very same payment
 // (e.g. reopened from To review while the save was running); repaint any other SMS sheet's duplicate warning
 function afterSmsSaved(f){
@@ -1827,14 +2702,16 @@ function afterSmsSaved(f){
 async function saveSmsLoan(id){
   const o = owes.find(x => x.id === id), f = smsForm; if(!o || !f || f.saving) return;
   const amt = num($("sAmt").value);
+  if(!amt){ toast("Enter an amount"); return; }
   if(smsAlreadyHandled(f)){ toast("Already saved"); if(smsForm === f) closeSheet(); return; }
   f.saving = true;
   try{
     await withInboxBusy(f, async () => {
-      const ok = await recordLoanPayment(o, Math.min(amt, loanLeft(o)), f.when.toISOString(), [f.party, f.p.account].filter(Boolean).join(" · "));
+      // the whole amount the bank took is the spending; only "left to pay" stops at 0 (the loan's paid amount may pass its total)
+      const ok = await recordLoanPayment(o, amt, f.when.toISOString(), [f.party, f.p.account].filter(Boolean).join(" · "));
       if(!ok) return;
       markSaved(f);
-      const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId), f.p.ref);
+      const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId, f.p.text), f.p.ref, f.p.type);
       afterSmsSaved(f);
       const nl = loanLeft(o);
       toast((nl > 0 ? `${o.name}: ${money(amt)} paid · ${money(nl)} left` : `${o.name} is fully paid 🎉`) + (removed ? "" : ". It's still in To review: remove it there"));
@@ -1854,7 +2731,7 @@ async function dismissSms(){
   f.saving = true;
   const keys = inboxKeys(f); keys.forEach(k => busyInbox.add(k));
   try{
-    const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId), f.p.ref);
+    const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId, f.p.text), f.p.ref, f.p.type);
     if(!removed){ renderAll(); toast("Couldn't remove it, check your connection and try again"); return; }
     afterSmsSaved(f); toast("Removed from To review");
   } finally { keys.forEach(k => busyInbox.delete(k)); f.saving = false; }
@@ -1870,34 +2747,47 @@ function copyRow(label, value, display){
 }
 function openSmsSetup(key){
   const site = location.origin + location.pathname.replace(/index\.html$/, "");
+  let holder = ""; try{ holder = localStorage.getItem("nf_holder_name") || ""; }catch(e){}
   openSheet(`
     <div class="sheet-h"><h2>iPhone SMS setup</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
     ${!hasInbox ? `<div class="demo-bar" style="margin-bottom:12px">The payment inbox needs a one-time database update first (supabase/sms_inbox.sql).</div>` : ""}
     <p class="muted" style="margin-top:0;font-size:14px">Do this on your iPhone, in Safari, while logged in here. It takes about 5 minutes, once.</p>
     <div class="section-t">1 · Your private key</div>
     ${key ? copyRow("Private key (shown only now)", key)
-          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. Making a new key stops the old one.</p>
+            + `<div class="demo-bar" style="margin:10px 0 0">This new key has turned off your old one. Paste it as <b>p_key</b> into <b>both</b> automations (Kotak and Union): one still using the old key no longer reaches To review.</div>`
+          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. <b>Making a new key turns off the old one at once</b>: you then have to paste the new key into <b>both</b> automations. If a Shortcut ever shows “wrong key”, make a new key here and do that.</p>
              <button class="btn btn-primary" ${hasInbox ? "" : "disabled"} onclick="makeSmsKey()">Create my private key</button>`}
     <div class="section-t">2 · Two automations in the Shortcuts app</div>
     <ol class="steps">
       <li><b>Automation → ＋ → Message</b>. Message Contains: <b>UPI Ref</b> (Kotak). Choose <b>Run Immediately</b> → Next → New Blank Automation.</li>
       <li>Add <b>Get Contents of URL</b>, tap “Show More”: Method <b>POST</b>; Headers: <b>apikey</b> = the key below; Request Body <b>JSON</b> with <b>p_key</b> = your private key and <b>p_sms</b> = <b>Shortcut Input</b>.</li>
       <li>Add <b>URL Encode</b> → Shortcut Input. Then <b>Text</b>: the site link below + the <b>URL Encoded Text</b>. Then <b>Open URLs</b>. Done.</li>
-      <li>Make a second automation the same way with Message Contains: <b>Bal Rs</b> (Union Bank).</li>
+      <li>Make a second automation the same way with Message Contains: <b>Bal Rs</b> (Union Bank), with the <b>same private key</b>.</li>
     </ol>
     ${copyRow("URL for Get Contents of URL", SMS_ENDPOINT)}
     ${copyRow("apikey header value", SUPABASE_ANON_KEY, SUPABASE_ANON_KEY.slice(0, 22) + "…")}
     ${copyRow("Site link for the Text action", site + "#sms=")}
-    <p class="muted" style="font-size:13px">Test it with a ₹1 UPI payment. If the phone is locked, the payment waits in To review on Home.</p>`);
+    <p class="muted" style="font-size:13px">Test it with a ₹1 UPI payment. If the phone is locked, the payment waits in To review on Home.</p>
+    <div class="section-t">3 · Your name (optional)</div>
+    <label class="field" style="margin-top:0"><span>Your name as your bank shows it</span><input class="input" id="smsHolder" value="${esc(holder)}" placeholder="e.g. RAVI KUMAR" autocomplete="off" oninput="smsSaveHolder(this.value)" onchange="renderAll()"></label>
+    <p class="muted" style="font-size:13px">Money you send to yourself (e.g. Kotak to Union) is then suggested as Self Transfer, which is not counted as income or spending.</p>`);
+}
+function smsSaveHolder(v){
+  v = String(v || "").trim();
+  try{ if(v) localStorage.setItem("nf_holder_name", v); else localStorage.removeItem("nf_holder_name"); }catch(e){}
 }
 async function makeSmsKey(){
-  const b = crypto.getRandomValues(new Uint8Array(18));
-  const key = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))).map(x => x.toString(16).padStart(2, "0")).join("");
-  const { error } = await sb.from("inbox_keys").upsert({ user_id: currentUser.id, key_hash: hash, created_at: new Date().toISOString() });
-  if(error){ toast("Couldn't create the key: " + error.message); return; }
-  openSmsSetup(key);
-  toast("Private key created");
+  if(makeSmsKey.busy) return;              // a second tap must not make a second key that replaces the one shown
+  makeSmsKey.busy = true;
+  try{
+    const b = crypto.getRandomValues(new Uint8Array(18));
+    const key = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))).map(x => x.toString(16).padStart(2, "0")).join("");
+    const { error } = await sb.from("inbox_keys").upsert({ user_id: currentUser.id, key_hash: hash, created_at: new Date().toISOString() });
+    if(error){ toast("Couldn't create the key: " + error.message); return; }
+    openSmsSetup(key);
+    toast("New key made: paste it into both automations, the old key no longer works");
+  } finally { makeSmsKey.busy = false; }
 }
 
 // ======================================================
@@ -1914,8 +2804,9 @@ function closeSheet(){
 }
 document.addEventListener("keydown", e => {
   if(e.key === "Escape") closeSheet();
-  if(e.key === "Enter" && !$("sheetWrap").classList.contains("hidden") && e.target.tagName === "INPUT" && $("txSave")) saveTx();
-  if(e.key === "Enter" && !$("authScreen").classList.contains("hidden") && e.target.tagName === "INPUT") handleAuth();
+  // Enter works like tapping the button, so not while it is disabled (saving) or for a held-down key
+  if(e.key === "Enter" && !e.repeat && !$("sheetWrap").classList.contains("hidden") && e.target.tagName === "INPUT" && $("txSave") && !$("txSave").disabled) saveTx();
+  if(e.key === "Enter" && !e.repeat && !$("authScreen").classList.contains("hidden") && e.target.tagName === "INPUT" && !$("authBtn").disabled) handleAuth();
 });
 
 // ======================================================
@@ -1957,23 +2848,39 @@ function demoClient(){
     { id: "i3", user_id: user.id, ref: "133236282432", received_at: day(0, 12), sms: "Union Bank of India A/c*0000 Dr Rs3500.00 on 23-11-26 11:43 by MB 133236282432 Fv.Apollo Pharmacy, Bal Rs20500.73 Not U?Call 18002333/SMS BLOCK 0000 to 0000000000" },
   ];
   const db = { transactions: txs, clients: cl, debts, sms_inbox: inboxRows, inbox_keys: [] };
+  // like Postgres: ascending puts empty values last
+  const cmp = (x, y) => x == null ? (y == null ? 0 : 1) : y == null ? -1 : x > y ? 1 : x < y ? -1 : 0;
   function q(table){
-    let op = "select", payload = null; const filters = [];
+    let op = "select", payload = null, range = null, one = false, opts = {}; const filters = [], orders = [];
+    const where = (f) => { filters.push(f); return api; };
     const api = {
-      select(){ return api; }, order(){ return api; }, limit(){ return api; },
+      select(cols, o){ opts = o || {}; return api; },
+      order(c, o){ orders.push([c, !o || o.ascending !== false]); return api; },
+      limit(n){ range = [0, n - 1]; return api; },
+      range(a, b){ range = [a, b]; return api; },
+      single(){ one = true; return api; }, maybeSingle(){ one = true; return api; },
       insert(p){ op = "insert"; payload = Array.isArray(p) ? p : [p]; return api; },
       update(p){ op = "update"; payload = p; return api; },
       upsert(p){ op = "upsert"; payload = Array.isArray(p) ? p : [p]; return api; },
       delete(){ op = "delete"; return api; },
-      eq(c, v){ filters.push([c, v]); return api; },
+      eq: (c, v) => where(r => r[c] === v), neq: (c, v) => where(r => r[c] !== v),
+      in: (c, vs) => where(r => vs.includes(r[c])), is: (c, v) => where(r => (r[c] ?? null) === v),
+      gt: (c, v) => where(r => r[c] != null && r[c] > v), gte: (c, v) => where(r => r[c] != null && r[c] >= v),
+      lt: (c, v) => where(r => r[c] != null && r[c] < v), lte: (c, v) => where(r => r[c] != null && r[c] <= v),
       then(res, rej){
-        const rows = db[table]; const match = r => filters.every(([c, v]) => r[c] === v); let data = [];
-        if(op === "select") data = rows.slice();
+        const rows = db[table]; const match = r => filters.every(f => f(r)); let data = [], count = null;
+        if(op === "select"){
+          data = rows.filter(match);
+          orders.slice().reverse().forEach(([c, asc]) => data.sort((a, b) => cmp(a[c], b[c]) * (asc ? 1 : -1)));
+          count = data.length;
+          if(range) data = data.slice(range[0], range[1] + 1);
+        }
         if(op === "insert"){ data = payload.map(r => ({ id: id(), created_at: new Date().toISOString(), client_id: null, payment_type: null, ...r })); rows.push(...data); }
         if(op === "update"){ rows.forEach(r => { if(match(r)) { Object.assign(r, payload); data.push({ ...r }); } }); }
         if(op === "upsert"){ payload.forEach(p => { const ex = rows.find(r => r.user_id === p.user_id); if(ex) Object.assign(ex, p); else rows.push({ ...p }); data.push({ ...p }); }); }
-        if(op === "delete"){ db[table] = rows.filter(r => !match(r)); }
-        return Promise.resolve({ data: JSON.parse(JSON.stringify(data)), error: null }).then(res, rej);
+        if(op === "delete"){ data = rows.filter(match).map(r => ({ ...r })); db[table] = rows.filter(r => !match(r)); }
+        if(one) data = data[0] ?? null;
+        return Promise.resolve({ data: JSON.parse(JSON.stringify(data)), error: null, count: opts.count ? count : null }).then(res, rej);
       }
     };
     return api;
@@ -1987,6 +2894,7 @@ function demoClient(){
       signOut: async () => ({}), resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
     },
     from: q,
+    rpc: async () => ({ data: null, error: null }),
   };
 }
 </script>
