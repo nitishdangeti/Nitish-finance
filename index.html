@@ -295,7 +295,10 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .scanpay b{font-size:15px;color:var(--text)}
 .scanpay small{font-size:12.5px;color:var(--muted)}
 .scan-box{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1/1;max-height:60vh}
-.scan-box video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-box video{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center}
+.scan-zoom{display:flex;justify-content:center;gap:8px;margin-top:10px}
+.scan-zoom button{min-width:52px;height:34px;padding:0 12px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--muted)}
+.scan-zoom button.on{background:var(--green-soft);border-color:rgba(34,197,94,.5);color:var(--green)}
 .scan-frame{position:absolute;inset:16%;border:3px solid rgba(255,255,255,.85);border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.28)}
 </style>
 </head>
@@ -2896,7 +2899,10 @@ function upiLink(p, amt, app, note){
   if(app === "gpay") return (ios ? "gpay://upi/pay?" : "tez://upi/pay?") + qs;
   return "upi://pay?" + qs;
 }
-const scan = { stream: null, timer: 0, canvas: null, busy: false };
+// The camera works like PhonePe's: a sharp (up to 1920 px) back camera, zoomed 2× by default so the phone can be held a
+// little away where it focuses (on iPhone Pro the triple / dual-wide camera is picked: it switches lenses to focus up
+// close), and each frame is read where the QR is: the middle of the view, at full sharpness.
+const scan = { stream: null, timer: 0, canvas: null, zoom: 2, hw: false, n: 0, detector: null };
 function stopScan(){
   clearTimeout(scan.timer); scan.timer = 0;
   if(scan.stream){ scan.stream.getTracks().forEach(t => t.stop()); scan.stream = null; }
@@ -2905,61 +2911,106 @@ function openScanPay(){
   stopScan();
   openSheet(`
     <div class="sheet-h"><h2>Scan &amp; Pay</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px">Point the camera at the shop's or person's UPI QR code.</div>
+    <div class="muted" style="font-size:13.5px">Fit the shop's or person's UPI QR inside the box. Blurry? Move the phone a little away and use 2× or 3×.</div>
     <div class="scan-box"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-frame"></div></div>
-    <div id="scanMsg" class="muted" style="font-size:13px;margin-top:10px;min-height:18px">Starting the camera…</div>
+    <div class="scan-zoom" id="scanZoom">${[1, 2, 3].map(z => `<button data-z="${z}" class="${z === scan.zoom ? "on" : ""}" onclick="setScanZoom(${z})">${z}×</button>`).join("")}</div>
+    <div id="scanMsg" class="muted" style="font-size:13px;margin-top:8px;min-height:18px">Starting the camera…</div>
     <label class="btn btn-soft" style="margin-top:12px">🖼️ Use a photo or screenshot of the QR<input type="file" accept="image/*" hidden onchange="scanPhoto(this)"></label>`);
   startScan();
 }
 function scanMsg(text){ if($("scanMsg")) $("scanMsg").textContent = text; }
+const CAM_SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 async function startScan(){
   const v = $("scanVideo");
   const reader = loadJsQR().catch(e => { scanMsg(e.message); throw e; });
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ scanMsg("The camera can't be used here: use a photo of the QR instead."); return; }
   let stream;
-  try{ stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
+  try{ stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, ...CAM_SIZE }, audio: false }); }
   catch(e){ scanMsg(e && e.name === "NotAllowedError" ? "Camera permission was refused. Allow the camera for this site, or use a photo of the QR." : "Couldn't start the camera: use a photo of the QR instead."); return; }
+  // iPhone Pro: the triple / dual-wide back camera switches to the close-up lens by itself (camera names show after permission)
+  try{
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const best = cams.find(d => /back (triple|dual wide) camera/i.test(d.label)), cur = stream.getVideoTracks()[0];
+    if(best && cur && (cur.getSettings().deviceId || "") !== best.deviceId){
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: best.deviceId }, ...CAM_SIZE }, audio: false });
+      stream.getTracks().forEach(t => t.stop()); stream = s2;
+    }
+  }catch(e){}
   if(!v || !v.isConnected || $("sheetWrap").classList.contains("hidden")){ stream.getTracks().forEach(t => t.stop()); return; }   // closed meanwhile
   scan.stream = stream; v.srcObject = stream;
+  try{ const t = stream.getVideoTracks()[0]; await t.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); }catch(e){}
   try{ await v.play(); }catch(e){}
-  try{ await reader; }catch(e){ return; }
+  setScanZoom(scan.zoom);
+  if("BarcodeDetector" in window){                         // Android Chrome: the phone's own QR reader, fast and sharp
+    try{ if((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) scan.detector = new BarcodeDetector({ formats: ["qr_code"] }); }catch(e){}
+  }
+  if(!scan.detector){ try{ await reader; }catch(e){ return; } }
   scanMsg("Looking for a QR code…");
-  const tick = () => {
+  const tick = async () => {
     if(!v.isConnected || $("sheetWrap").classList.contains("hidden")){ stopScan(); return; }
     if(v.readyState >= 2 && v.videoWidth){
-      const text = readQr(v, v.videoWidth, v.videoHeight);
+      const text = await readFrame(v);
       if(text && takeScan(text)) return;
     }
-    scan.timer = setTimeout(tick, 220);
+    if(scan.stream) scan.timer = setTimeout(tick, 150);
   };
   tick();
 }
-// one frame (video or picture) → the QR's text, or ""
-function readQr(src, w, h){
-  const k = Math.min(1, 900 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+// 1×, 2×, 3×: the camera's own zoom when it has one, else the picture is enlarged on screen and only that part is read
+function setScanZoom(z){
+  scan.zoom = z;
+  const v = $("scanVideo"), track = scan.stream && scan.stream.getVideoTracks()[0];
+  let caps = {}; try{ caps = track && track.getCapabilities ? track.getCapabilities() : {}; }catch(e){}
+  if(caps.zoom && caps.zoom.max > 1){
+    scan.hw = true; if(v) v.style.transform = "";
+    track.applyConstraints({ advanced: [{ zoom: Math.max(caps.zoom.min || 1, Math.min(caps.zoom.max, z)) }] }).catch(() => {});
+  } else { scan.hw = false; if(v) v.style.transform = z > 1 ? `scale(${z})` : ""; }
+  document.querySelectorAll("#scanZoom button").forEach(b => b.classList.toggle("on", +b.dataset.z === z));
+}
+// one camera frame → the QR's text, or "". Reads what the box shows (the middle square, smaller when zoomed on screen),
+// and every other frame only the inner part of it, so a small or far QR still gets enough pixels.
+async function readFrame(v){
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if(scan.detector){
+    try{ const r = await scan.detector.detect(v); if(r && r[0] && r[0].rawValue) return r[0].rawValue; }catch(e){}
+    if(!window.jsQR) return "";
+  }
+  const shown = Math.min(vw, vh) / (scan.hw ? 1 : scan.zoom);
+  const side = (scan.n++ % 2) ? shown * 0.62 : shown;
+  return readQr(v, (vw - side) / 2, (vh - side) / 2, side, side, 1000, scan.n % 4 < 2 ? "dontInvert" : "attemptBoth");
+}
+// part of a picture (sx, sy, sw, sh) → the QR's text, or ""; read at up to max pixels across
+function readQr(src, sx, sy, sw, sh, max, inversion){
+  const k = Math.min(1, max / Math.max(sw, sh)), cw = Math.max(1, Math.round(sw * k)), ch = Math.max(1, Math.round(sh * k));
   const c = scan.canvas || (scan.canvas = document.createElement("canvas"));
   c.width = cw; c.height = ch;
-  const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(src, 0, 0, cw, ch);
-  const r = window.jsQR(ctx.getImageData(0, 0, cw, ch).data, cw, ch, { inversionAttempts: "attemptBoth" });
+  const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cw, ch);
+  const r = window.jsQR(ctx.getImageData(0, 0, cw, ch).data, cw, ch, { inversionAttempts: inversion || "attemptBoth" });
   return r && r.data ? r.data : "";
 }
 // a QR was read: a UPI one opens the payment sheet; anything else says so and the camera keeps looking
 function takeScan(text){
   const p = parseUpi(text);
   if(!p){ scanMsg(/^000201/.test(text) ? "This is a Bharat QR for cards: scan it in PhonePe instead." : "That QR isn't a UPI payment code. Try the shop's UPI QR."); return false; }
-  stopScan(); if(navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(40);
+  stopScan();
   showScanPayForm(p); return true;
 }
 async function scanPhoto(input){
   const file = input.files && input.files[0]; input.value = ""; if(file) await scanImageFile(file);
 }
+// a photo or screenshot: the whole picture first, then the middle at more detail (a QR that is small in the photo)
 async function scanImageFile(file){
   scanMsg("Reading the picture…");
   try{ await loadJsQR(); }catch(e){ scanMsg(e.message); return; }
   const url = URL.createObjectURL(file);
   try{
     const img = new Image(); img.src = url; await img.decode();
-    const text = readQr(img, img.naturalWidth, img.naturalHeight);
+    const w = img.naturalWidth, h = img.naturalHeight; let text = "";
+    for(const f of [1, 0.6, 0.35]){
+      const sw = w * f, sh = h * f;
+      text = readQr(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 1600, "attemptBoth");
+      if(text) break;
+    }
     if(!text){ scanMsg("No QR code found in that picture. Try a closer, sharper photo."); return; }
     takeScan(text);
   }catch(e){ scanMsg("Couldn't read that picture."); }
