@@ -568,6 +568,8 @@ async function onLoggedIn(user){
   const loading = trackLoad(Promise.all([loadClients(), loadOwes(), loadTx(), detectSchema(), loadInbox()]));
   // a bank SMS link: show the payment sheet straight away; your data loads behind it
   if(h.startsWith("sms=")) openSmsFromHash();
+  // #scan (the lock screen widget): the Scan & Pay camera at once, unless a payment you started still needs an answer
+  if(h === "scan"){ clearScanHash(); if(!readPendingPay()) openScanPay(); }
   try{ await loading; }catch(e){ console.error(e); }
   if(gen !== sessionGen) return;                 // logged out meanwhile
   renderAll();
@@ -2636,6 +2638,12 @@ function openSmsFromHash(){
   openSmsSheet(p, { inboxId: queued ? queued.id : null, when: queued ? new Date(queued.received_at) : new Date() });
 }
 window.addEventListener("hashchange", async () => {
+  // the widget opened #scan while the app was already open in this tab
+  if(currentUser && location.hash === "#scan"){
+    clearScanHash();
+    if(readPendingPay()){ if(!$("sheetWrap").classList.contains("hidden")) closeSheet(); checkPendingPay(); } else openScanPay();
+    return;
+  }
   if(!currentUser || !location.hash.startsWith("#sms=")) return;
   openSmsFromHash();                         // show it at once...
   await trackLoad(loadInbox());              // ...then fetch the SMS the automation just added (the page may have been open a while)
@@ -2919,6 +2927,8 @@ function openScanPay(){
   startScan();
 }
 function scanMsg(text){ if($("scanMsg")) $("scanMsg").textContent = text; }
+// after a #scan link: drop the #scan so a refresh doesn't open the camera again, and the next widget tap is a new link
+function clearScanHash(){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
 const CAM_SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 async function startScan(){
   const v = $("scanVideo");
