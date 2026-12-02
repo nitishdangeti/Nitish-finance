@@ -786,10 +786,11 @@ function donutHtml(){
     const s = `<circle r="${R}" cx="64" cy="64" fill="none" stroke="${col}" stroke-width="16" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 64 64)"/>`;
     off += len; return s;
   }).join("");
+  const sortable = monthAsked(month.y, month.m);                           // months before Dec 2026 are kept as they are
   const legend = rows.map(([name, v]) => {
     const col = name === "More" ? "#475569" : catMeta(name).color;
-    const cells = `<i class="sw" style="background:${col}"></i><span class="nm">${esc(name)}${name === "Other" ? " ›" : ""}</span><b>${money(v)}</b><span class="pc">${Math.round(v / total * 100)}%</span>`;
-    return name === "Other" ? `<button class="lg lg-btn" onclick="openSortOther()" aria-label="Sort out Other">${cells}</button>` : `<div class="lg">${cells}</div>`;
+    const cells = `<i class="sw" style="background:${col}"></i><span class="nm">${esc(name)}${name === "Other" && sortable ? " ›" : ""}</span><b>${money(v)}</b><span class="pc">${Math.round(v / total * 100)}%</span>`;
+    return name === "Other" && sortable ? `<button class="lg lg-btn" onclick="openSortOther()" aria-label="Sort out Other">${cells}</button>` : `<div class="lg">${cells}</div>`;
   }).join("");
   return `<div class="donut-wrap">
     <svg class="donut" viewBox="0 0 128 128"><circle r="${R}" cx="64" cy="64" fill="none" stroke="#18202B" stroke-width="16"/>${segs}
@@ -798,13 +799,18 @@ function donutHtml(){
     <div class="legend">${legend}</div></div>`;
 }
 // ---------- sort out "Other": pick one category per payee ----------
+// Sorting and statement review start on 1 Dec 2026: entries dated before it stay exactly as they are and are never asked about
+const ASK_FROM = new Date(2026, 11, 1);                                    // 1 Dec 2026, 00:00 on this device
+function askAbout(t){ return txDate(t) >= ASK_FROM; }
+function monthAsked(y, m){ return new Date(y, m + 1, 1) > ASK_FROM; }      // a month that ends after the start date
 // under the donut when "Other" hides a big part of the spending (over 15% this month, or 10+ entries in all)
 function otherNudgeHtml(){
+  if(!monthAsked(month.y, month.m)) return "";                             // an older month: kept as it is
   let other = 0, spent = 0, all = 0;
   for(const t of tx){
-    if(t.cat === "Other" && !t.needs_review) all++;                        // held in To review: sorted out there
+    if(t.cat === "Other" && !t.needs_review && askAbout(t)) all++;         // held in To review: sorted out there
     if(t.type === "Income" || !counted(t) || !inMonth(t, month.y, month.m)) continue;
-    spent += Number(t.amt) || 0; if(t.cat === "Other") other += Number(t.amt) || 0;
+    spent += Number(t.amt) || 0; if(t.cat === "Other" && askAbout(t)) other += Number(t.amt) || 0;
   }
   if(!(spent > 0 && other / spent > 0.15) && all < 10) return "";
   const text = other ? `${money(other)} in Other ${isCurrentMonth() ? "this month" : "in " + monthName(month.y, month.m, true)}` : `${all} entries in Other`;
@@ -822,7 +828,7 @@ const NO_PAYEE = /^(no description|no note|imported from statement|imported tran
 function otherGroups(){
   const names = new Map(), rows = [];
   for(const t of tx){
-    if(t.cat !== "Other" || t.needs_review) continue;                      // held in To review: sorted out there
+    if(t.cat !== "Other" || t.needs_review || !askAbout(t)) continue;      // held in To review, or older than 1 Dec 2026
     const type = t.type === "Income" ? "Income" : "Expense", name = payeeName(t.note);
     if(!name || NO_PAYEE.test(name)){ rows.push([t, type, type + "|#" + t.id]); continue; }
     const id = type + "|" + name;
@@ -877,7 +883,7 @@ function openSortOther(){
   sortOther.shown = 40; sortOther.open.clear();
   openSheet(`
     <div class="sheet-h"><h2>Sort out Other</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13px">Pick a category for each payee: all of that payee's entries in Other move to it.</div>
+    <div class="muted" style="font-size:13px">Pick a category for each payee: all of that payee's entries in Other move to it. Only entries from 1 Dec 2026 are listed; older ones stay as they are.</div>
     <div id="soTop"></div>
     <div id="soList"></div>`);
   paintSortOther();
@@ -1991,7 +1997,7 @@ function renderImportPreview(rows){
     <div class="imp">
       <input type="checkbox" id="imp-check-${i}" ${r.dup || r.logged || !r.when ? "" : "checked"}>
       <div>
-        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(r.desc.replace(/ · (Kotak|Union|SBI|HDFC|ICICI|Axis)$/, ""))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${loggedNote(r)}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols ? ` <span id="imp-rv-${i}" class="${emi && ln ? "hidden" : ""}" style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
+        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(r.desc.replace(/ · (Kotak|Union|SBI|HDFC|ICICI|Axis)$/, ""))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${loggedNote(r)}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols && (!r.when || r.when >= ASK_FROM) ? ` <span id="imp-rv-${i}" class="${emi && ln ? "hidden" : ""}" style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
         ${r.when ? "" : `<label class="field" style="margin-top:8px"><span>Date (left empty: today)</span><input class="input" type="date" id="imp-date-${i}" max="${ymd(new Date())}" onchange="if(this.value) $('imp-check-${i}').checked = true"></label>`}
         <div class="r">
           <select class="input" id="imp-type-${i}" onchange="impLoanToggle(${i})"><option value="Expense" ${r.type === "Expense" ? "selected" : ""}>Money out</option><option value="Income" ${r.type === "Income" ? "selected" : ""}>Money in</option></select>
@@ -2034,8 +2040,9 @@ async function importSelected(){
     const row = { user_id: currentUser.id, type: $(`imp-type-${i}`).value, cat: $(`imp-cat-${i}`).value, note: r.desc || "Imported from statement", amt, created_at: when.toISOString() };
     const loan = row.type === "Expense" && row.cat === "EMI/Debt" && $(`imp-loan-${i}`) ? $(`imp-loan-${i}`).value : "";
     if(loan && hasDebtLink && owes.some(o => o.id === loan)) row.debt_id = loan;
-    // a payment you linked to a loan is already identified: it counts at once instead of waiting in To review
-    if(hasImportCols){ row.import_batch = batch; row.needs_review = amt > REVIEW_ABOVE && row.cat !== NOT_COUNTED && !row.debt_id; }
+    // a payment you linked to a loan is already identified: it counts at once instead of waiting in To review;
+    // so does anything dated before 1 Dec 2026 (older months are kept as they are)
+    if(hasImportCols){ row.import_batch = batch; row.needs_review = amt > REVIEW_ABOVE && row.cat !== NOT_COUNTED && !row.debt_id && when >= ASK_FROM; }
     rows.push(row);
   }
   if(!rows.length){ toast("Nothing selected to import"); return; }
