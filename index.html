@@ -772,32 +772,51 @@ function carryBefore(y, m, pot = "main"){
 function balanceBefore(y, m){ return carryBefore(y, m).sum; }
 // has the November balance been entered (0 is a real answer too)?
 function startBalanceSet(){ return !!(currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance); }
+// what the app has recorded for a pot from 1 Dec 2026 to the end of this month (the same entries Balance adds up)
+function netSinceStart(pot){
+  const from = ASK_FROM.getTime(), now = new Date(), to = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+  let sum = 0;
+  for(const t of tx){
+    if(t.needs_review || !inPot(t, pot)) continue;
+    const d = txDate(t).getTime(); if(d < from || d >= to) continue;
+    sum += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0);
+  }
+  return Math.round(sum * 100) / 100;
+}
+// You type what each bank app shows right now; the app works out where it stood on 30 Nov from what it has recorded,
+// so Balance shows exactly that today and moves with every entry after.
 function openStartBalance(){
-  const cur = startBalance(), set = startBalanceSet(), split = savingsSet();
+  const both = mainStartSet();
+  const kNow = both ? Math.round((mainStart() + netSinceStart("main")) * 100) / 100 : "";
+  const uNow = savingsSet() ? Math.round((savingsStart() + netSinceStart("savings")) * 100) / 100 : "";
+  const waiting = inboxItems().length + tx.filter(t => t.needs_review && txDate(t) >= ASK_FROM).length;   // bank SMS + statement entries not yet approved
   openSheet(`
-    <div class="sheet-h"><h2>Balances on 30 Nov 2026</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Your <b>Balance</b> on Home is <b>Kotak and cash</b>. <b>Union</b> is your emergency savings: it has its own balance and is never added to Balance. Check each bank app for what was left at the end of <b>30 Nov 2026</b>. Every month after carries forward on its own.</div>
-    ${set && !split ? `<div class="demo-bar" style="margin:0 0 12px">Before, you entered ${esc(moneySigned(cur))} for all your banks together. Now enter Kotak and Union apart.</div>` : ""}
-    <label class="field"><span>Kotak + cash on 30 Nov 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${set && split ? esc(cur) : ""}" placeholder="e.g. 25000"></label>
-    <label class="field"><span>Union (emergency savings) on 30 Nov 2026 (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${split ? esc(savingsStart()) : ""}" placeholder="e.g. 50000"></label>
+    <div class="sheet-h"><h2>Your bank balances</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open each bank app and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>Kotak and cash</b> only. <b>Union</b> is your emergency savings, shown on its own and never added to Balance.</div>
+    ${waiting ? `<div class="demo-bar" style="margin:0 0 12px">${waiting} payment${waiting > 1 ? "s are" : " is"} waiting for review on Home. Approve or delete ${waiting > 1 ? "them" : "it"} first, then enter your balances.</div>` : ""}
+    <label class="field"><span>Kotak + cash now (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${esc(kNow)}" placeholder="e.g. 25000"></label>
+    <label class="field"><span>Union (emergency savings) now (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${esc(uNow)}" placeholder="e.g. 10000"></label>
     <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
 }
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
   const read = id => { const raw = String($(id).value || "").replace(/[,\s₹]/g, ""); return raw === "" ? NaN : Number(raw); };
-  const amount = read("sbAmt"), saved = read("svAmt");
-  if(!Number.isFinite(amount)){ toast("Enter Kotak's 30 Nov balance, like 25000"); $("sbAmt").focus(); return; }
-  if(!Number.isFinite(saved)){ toast("Enter Union's 30 Nov balance (0 if it was empty)"); $("svAmt").focus(); return; }
+  const kNow = read("sbAmt"), uNow = read("svAmt");
+  if(!Number.isFinite(kNow)){ toast("Enter what Kotak shows now, like 25000"); $("sbAmt").focus(); return; }
+  if(!Number.isFinite(uNow)){ toast("Enter what Union shows now (0 if it's empty)"); $("svAmt").focus(); return; }
   btn.disabled = true;
   try{
-    const value = { amount: Math.round(amount * 100) / 100, from: "2026-12-01" };
-    const savings = { amount: Math.round(saved * 100) / 100, from: "2026-12-01", bank: SAVINGS_BANK };
+    const r2 = n => Math.round(n * 100) / 100, at = new Date().toISOString();
+    // kept as the 30 Nov figure the app counts from, so Balance comes out at exactly what you typed today
+    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: r2(kNow), set_at: at };
+    const savings = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: SAVINGS_BANK, now: r2(uNow), set_at: at };
     // kept with your login, so the phone and the laptop show the same balances
     const { data, error } = await sb.auth.updateUser({ data: { start_balance: value, savings_balance: savings } });
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data.user) currentUser = data.user;
     else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value, savings_balance: savings };
-    closeSheet(); renderAll(); toast("30 Nov balances saved");
+    month = { y: new Date().getFullYear(), m: new Date().getMonth() };
+    closeSheet(); renderAll(); toast("Balances saved");
   } finally { if($("sbSave") === btn) btn.disabled = false; }
 }
 // ---------- privacy: balances stay hidden when the app opens, so someone beside you can't read them ----------
@@ -857,12 +876,12 @@ function renderHome(){
             ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
               ? (mainStartSet()
                 ? `<div class="carry">Bank balance on 30 Nov: <b class="${mainStart() < 0 ? "neg" : ""}">${secret(moneySigned(mainStart()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your 30 Nov Kotak balance</button></div>`)
+                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your Kotak balance</button></div>`)
               : `<div class="carry">Not your bank balance</div>`)
             : carry.first
             ? (mainStartSet()
               ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov Kotak balance</button></div>`)
+              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your Kotak balance</button></div>`)
             : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${secret(money(inc))}</b></div>
@@ -1680,7 +1699,7 @@ function renderMore(){
       <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
       <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
-      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>30 Nov balances: Kotak and Union</b><small>Union is emergency savings, kept apart from Balance</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Bank balances: Kotak and Union</b><small>Type what your bank apps show now</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
       <button class="li" onclick="logout()"><span class="ico">🚪</span><span class="t"><b>Log out</b></span></button>
