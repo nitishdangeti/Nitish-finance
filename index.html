@@ -113,6 +113,13 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .dot.in{background:var(--green)} .dot.out{background:var(--red)}
 .today{margin-top:12px;font-size:13px;color:#B9C4D0;display:flex;justify-content:space-between}
 .today b{color:var(--text)}
+/* privacy: balances hidden until you tap Show; Union savings card */
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.eye{flex-shrink:0;font-size:12px;font-weight:600;color:#B9C4D0;background:rgba(11,15,20,.45);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 11px}
+.secret{letter-spacing:.06em;cursor:pointer}
+.savings{background:radial-gradient(120% 140% at 0% 0%,rgba(59,130,246,.22),transparent 55%),var(--surface)}
+.big2{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+.big2.neg{color:var(--red)}
 
 /* donut + legend */
 .donut-wrap{display:flex;align-items:center;gap:16px}
@@ -397,7 +404,7 @@ registerOfflineCopy();
 // ---------- categories ----------
 const OUT_CATS = [
   ["Food","🍽️","#F97316"],["Tea/Coffee","☕","#B45309"],["Cigarettes","🚬","#78716C"],["Fuel","⛽","#EAB308"],
-  ["Travel","🚕","#06B6D4"],["Shopping","🛍️","#EC4899"],["Medical","💊","#EF4444"],["Bills","🧾","#8B5CF6"],
+  ["Bike Service","🏍️","#4ADE80"],["Travel","🚕","#06B6D4"],["Shopping","🛍️","#EC4899"],["Medical","💊","#EF4444"],["Bills","🧾","#8B5CF6"],
   ["EMI/Debt","🏦","#6366F1"],["Camera Gear","📷","#14B8A6"],["Entertainment","🎬","#F43F5E"],["Groceries","🛒","#65A30D"],
   ["Rent","🏠","#A855F7"],["Crew & Assistants","👥","#0EA5E9"],["Printing & Albums","🖨️","#D946EF"],["Software & Cloud","☁️","#7DD3FC"],
   ["Personal Care","💇","#F9A8D4"],["Education","🎓","#FDE047"],["Gifts & Donations","🎁","#FDBA74"],["Cash Withdrawal","🏧","#3B82F6"],
@@ -426,12 +433,20 @@ const EXTRA_CAT_RULES = [
     "digital lab","photo frame","photobook","photo book","karizma","canvera","zoomin","xerox","zerox","photostat"]],
   ["Software & Cloud", ["adobe","lightroom","google one","google storage","google workspace","icloud","apple com","apple media","itunes","canva","dropbox","wetransfer",
     "microsoft","office 365","capcut","frame io","envato","artlist","epidemic sound","shutterstock","pixieset","godaddy","hostinger","openai","chatgpt"]],
+  ["Bike Service", ["bike service","bike repair","bike wash","two wheeler service","service center","service centre","mechanic","puncture","tyre","tire",
+    "spare part","engine oil","oil change","chain sprocket","royal enfield","hero motocorp","honda motorcycle","tvs motor","yamaha motor"]],
   ["Sent to People", []],      // a person's name can't be told from a shop's by keywords: picked by hand (Sort out Other)
   ["Rental Income", ["rental income","rent received","gear rent","camera rent","lens rent","equipment rent","hire charges"]],
   ["Interest/Cashback", ["interest","int pd","int cr","sb int","cashback","cash back","reward","dividend"]],
 ];
 const PAY_TYPES = ["Advance","Partial","Final","Full","Other"];
 const NOT_COUNTED = "Self Transfer";   // moving money between your own accounts is not income or spending
+// Union is the emergency savings account: it has its own balance and is never added to Balance (Kotak and cash).
+// A transaction is Union's when its note names Union last ("… · Union", how SMS and imports save it).
+const SAVINGS_BANK = "Union";
+function inSavings(t){ return bankOf(t.note) === SAVINGS_BANK; }
+// pot: undefined = every account (charts), "main" = Balance (all but Union), "savings" = Union only
+function inPot(t, pot){ return !pot || (pot === "savings" ? inSavings(t) : !inSavings(t)); }
 function catMeta(name, type){
   const lists = type === "Income" ? [IN_CATS, OUT_CATS] : [OUT_CATS, IN_CATS];
   for(const l of lists){ const c = l.find(x => x[0] === name); if(c) return { name:c[0], icon:c[1], color:c[2] }; }
@@ -712,25 +727,39 @@ async function writeTx(op, row, id){
 // ======================================================
 // HOME
 // ======================================================
-function monthTotals(y, m){
+function monthTotals(y, m, pot){
   let inc = 0, out = 0;
-  tx.forEach(t => { if(!inMonth(t, y, m) || !counted(t)) return; if(t.type === "Income") inc += Number(t.amt); else out += Number(t.amt); });
+  tx.forEach(t => { if(!inMonth(t, y, m) || !counted(t) || !inPot(t, pot)) return; if(t.type === "Income") inc += Number(t.amt); else out += Number(t.amt); });
   return { inc, out };
+}
+// money moved between your own accounts in month (y, m), as it changed one pot: Kotak → Union is − for main, + for savings
+function monthMoved(y, m, pot){
+  let net = 0;
+  tx.forEach(t => { if(t.cat !== NOT_COUNTED || t.needs_review || !inMonth(t, y, m) || !inPot(t, pot)) return; net += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); });
+  return Math.round(net * 100) / 100;
 }
 // The running balance starts on 1 Dec 2026 (ASK_FROM) with the starting balance you set (what was in your banks that
 // day, 0 if not set): the app can't know the money you had before it, so older months don't carry into it.
+function userMeta(){ return (currentUser && currentUser.user_metadata) || {}; }
 function startBalance(){
-  const s = currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance;
+  const s = userMeta().start_balance;
   return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
+// Union's balance on 30 Nov 2026 (kept with your login like the main one)
+function savingsStart(){
+  const s = userMeta().savings_balance;
+  return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
+}
+function savingsSet(){ return !!userMeta().savings_balance; }
 // money brought into month (y, m): the starting balance plus counted money in minus money out from 1 Dec 2026 up to
 // the 1st of (y, m). One pass over tx; n = how many entries that covers. A month before Dec 2026 stands on its own (old).
-function carryBefore(y, m){
+// pot "main" (Balance) or "savings" (Union). Money moved between your own accounts counts here, in the account it moved.
+function carryBefore(y, m, pot = "main"){
   const start = new Date(y, m, 1).getTime(), from = ASK_FROM.getTime();
   if(start < from) return { sum: 0, n: 0, old: true };
-  let sum = startBalance(), n = 0;
+  let sum = pot === "savings" ? savingsStart() : startBalance(), n = 0;
   for(const t of tx){
-    if(!counted(t)) continue;
+    if(t.needs_review || !inPot(t, pot)) continue;
     const d = txDate(t).getTime(); if(!(d >= from && d < start)) continue;   // before the start, this month or later
     sum += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); n++;
   }
@@ -740,34 +769,71 @@ function balanceBefore(y, m){ return carryBefore(y, m).sum; }
 // has the November balance been entered (0 is a real answer too)?
 function startBalanceSet(){ return !!(currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance); }
 function openStartBalance(){
-  const cur = startBalance(), set = startBalanceSet();
+  const cur = startBalance(), set = startBalanceSet(), split = savingsSet();
   openSheet(`
-    <div class="sheet-h"><h2>Brought forward from November</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">How much money was left in <b>all your bank accounts together</b> at the end of <b>30 Nov 2026</b>? Check it in your bank apps. December starts from this amount, and every month after carries forward on its own.</div>
-    <label class="field"><span>Bank balance on 30 Nov 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${set ? esc(cur) : ""}" placeholder="e.g. 25000"></label>
+    <div class="sheet-h"><h2>Balances on 30 Nov 2026</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Your <b>Balance</b> on Home is <b>Kotak and cash</b>. <b>Union</b> is your emergency savings: it has its own balance and is never added to Balance. Check each bank app for what was left at the end of <b>30 Nov 2026</b>. Every month after carries forward on its own.</div>
+    ${set && !split ? `<div class="demo-bar" style="margin:0 0 12px">Before, you entered ${esc(moneySigned(cur))} for all your banks together. Now enter Kotak and Union apart.</div>` : ""}
+    <label class="field"><span>Kotak + cash on 30 Nov 2026 (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${set && split ? esc(cur) : ""}" placeholder="e.g. 25000"></label>
+    <label class="field"><span>Union (emergency savings) on 30 Nov 2026 (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${split ? esc(savingsStart()) : ""}" placeholder="e.g. 50000"></label>
     <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
 }
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
-  const raw = String($("sbAmt").value || "").replace(/[,\s₹]/g, ""), amount = Number(raw);
-  if(raw === "" || !Number.isFinite(amount)){ toast("Enter your bank balance, like 25000"); $("sbAmt").focus(); return; }
+  const read = id => { const raw = String($(id).value || "").replace(/[,\s₹]/g, ""); return raw === "" ? NaN : Number(raw); };
+  const amount = read("sbAmt"), saved = read("svAmt");
+  if(!Number.isFinite(amount)){ toast("Enter Kotak's 30 Nov balance, like 25000"); $("sbAmt").focus(); return; }
+  if(!Number.isFinite(saved)){ toast("Enter Union's 30 Nov balance (0 if it was empty)"); $("svAmt").focus(); return; }
   btn.disabled = true;
   try{
     const value = { amount: Math.round(amount * 100) / 100, from: "2026-12-01" };
-    // kept with your login, so the phone and the laptop show the same balance
-    const { data, error } = await sb.auth.updateUser({ data: { start_balance: value } });
+    const savings = { amount: Math.round(saved * 100) / 100, from: "2026-12-01", bank: SAVINGS_BANK };
+    // kept with your login, so the phone and the laptop show the same balances
+    const { data, error } = await sb.auth.updateUser({ data: { start_balance: value, savings_balance: savings } });
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data.user) currentUser = data.user;
-    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value };
-    closeSheet(); renderAll(); toast("Brought forward from November: " + moneySigned(value.amount));
+    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value, savings_balance: savings };
+    closeSheet(); renderAll(); toast("30 Nov balances saved");
   } finally { if($("sbSave") === btn) btn.disabled = false; }
 }
+// ---------- privacy: balances stay hidden when the app opens, so someone beside you can't read them ----------
+function hideOnOpen(){ try{ return localStorage.getItem("nf_hide_balance") !== "0"; }catch(e){ return true; } }
+let amountsHidden = hideOnOpen();
+function secret(html){ return amountsHidden ? `<span class="secret" onclick="toggleAmounts(event)" title="Tap to show">₹ ••••••</span>` : html; }
+function eyeBtn(){ return `<button class="eye" onclick="toggleAmounts(event)" aria-label="${amountsHidden ? "Show balances" : "Hide balances"}">${amountsHidden ? "👁 Show" : "🙈 Hide"}</button>`; }
+function toggleAmounts(e){ if(e){ e.preventDefault(); e.stopPropagation(); } amountsHidden = !amountsHidden; if(view === "home") renderView("home"); }
+function toggleHideOnOpen(){
+  const on = !hideOnOpen();
+  try{ localStorage.setItem("nf_hide_balance", on ? "1" : "0"); }catch(e){}
+  amountsHidden = on; renderView(view);
+  toast(on ? "Balances will be hidden when the app opens" : "Balances will show when the app opens");
+}
+// leaving the app (switching apps, locking the phone) hides them again
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "hidden" && hideOnOpen() && !amountsHidden){ amountsHidden = true; if(view === "home") renderView("home"); }
+});
+// Union (emergency savings) on its own: its balance at the end of the month on screen, never added to Balance
+function savingsCardHtml(){
+  const c = carryBefore(month.y, month.m, "savings");
+  let uin = 0, uout = 0;
+  tx.forEach(t => { if(t.needs_review || !inSavings(t) || !inMonth(t, month.y, month.m)) return; if(t.type === "Income") uin += Number(t.amt) || 0; else uout += Number(t.amt) || 0; });
+  const bal = Math.round((c.sum + uin - uout) * 100) / 100;
+  return `<div class="card savings">
+      <div class="card-h" style="margin-bottom:6px"><h3>🛟 Union · Emergency savings</h3>${c.old ? "" : eyeBtn()}</div>
+      ${c.old ? `<div class="muted" style="font-size:13px">Union is counted from 1 Dec 2026, on its own. It is never added to your Balance.</div>`
+      : `<div class="big2 ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
+      <div class="muted" style="font-size:13px">Kept apart: not added to your Balance</div>
+      ${uin || uout ? `<div class="today"><span>${isCurrentMonth() ? "This month" : esc(monthName(month.y, month.m, true))}</span><b>${secret(`+${money(uin)} in · −${money(uout)} out`)}</b></div>` : ""}
+      ${savingsSet() ? "" : `<div class="carry" style="margin:10px 0 0">Union's 30 Nov balance: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter it</button></div>`}`}
+    </div>`;
+}
 function renderHome(){
-  const { inc, out } = monthTotals(month.y, month.m);
-  const carry = carryBefore(month.y, month.m);
-  const bal = Math.round((carry.sum + inc - out) * 100) / 100;     // closing balance of the month on screen
+  const { inc, out } = monthTotals(month.y, month.m, "main");         // Balance is Kotak and cash: Union is left out
+  const carry = carryBefore(month.y, month.m, "main");
+  const moved = carry.old ? 0 : monthMoved(month.y, month.m, "main");  // to / from Union and your other own accounts
+  const bal = Math.round((carry.sum + inc - out + moved) * 100) / 100; // closing balance of the month on screen
   const todayKey = ymd(new Date());
-  const spentToday = tx.filter(t => t.type !== "Income" && counted(t) && ymd(txDate(t)) === todayKey).reduce((s,t) => s + Number(t.amt), 0);
+  const spentToday = tx.filter(t => t.type !== "Income" && counted(t) && !inSavings(t) && ymd(txDate(t)) === todayKey).reduce((s,t) => s + Number(t.amt), 0);
   const recent = tx.filter(confirmed).sort((a,b) => txDate(b) - txDate(a)).slice(0, 6);
   const pendingTotal = clients.reduce((s,c) => s + Math.max(0, Number(c.total_amount) - clientPaid(c)), 0);
   const pendingCount = clients.filter(c => Number(c.total_amount) - clientPaid(c) > 0).length;
@@ -784,27 +850,29 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>
-          <div class="big ${bal < 0 ? "neg" : ""}">${moneySigned(bal)}</div>
+          <div class="hero-top"><div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : (isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))) + " · Kotak & cash"}</div>${eyeBtn()}</div>
+          <div class="big ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
           ${carry.old
             // before Dec 2026 the app doesn't know what was in the bank at the start of the month, so this isn't a balance;
             // November shows the 30 Nov bank balance you entered (it is what December starts from)
             ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
               ? (startBalanceSet()
-                ? `<div class="carry">Bank balance on 30 Nov: <b class="${startBalance() < 0 ? "neg" : ""}">${moneySigned(startBalance())}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
+                ? `<div class="carry">Kotak + cash on 30 Nov: <b class="${startBalance() < 0 ? "neg" : ""}">${secret(moneySigned(startBalance()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
                 : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
               : `<div class="carry">Not your bank balance</div>`)
             : carry.first
             ? (startBalanceSet()
-              ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
+              ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
               : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
-            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${moneySigned(carry.sum)}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
+            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balances</button></div>`}
           <div class="hero-stats">
-            <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${money(inc)}</b></div>
-            <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${money(out)}</b></div>
+            <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${secret(money(inc))}</b></div>
+            <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${secret(money(out))}</b></div>
           </div>
+          ${moved ? `<div class="today"><span>${moved < 0 ? "Moved to Union / your other accounts" : "Moved in from Union / your other accounts"}</span><b>${secret(moneySigned(moved))}</b></div>` : ""}
           ${isCurrentMonth() ? `<div class="today"><span>Spent today</span><b>${money(spentToday)}</b></div>` : ""}
         </div>
+        ${savingsCardHtml()}
         <div class="card">
           <div class="card-h"><h3>Where your money went</h3><span class="muted" style="font-size:13px">${esc(monthName(month.y, month.m, true))}</span></div>
           ${donutHtml()}
@@ -1196,7 +1264,7 @@ function openTx(id, preset){
   preset = preset || {};
   txForm = { id: t ? t.id : null, type: t ? t.type : (preset.type || "Expense"), cat: t ? t.cat : (preset.cat || ""),
              client: t ? (t.client_id || "") : (preset.client || ""), pay: t ? (t.payment_type || "Full") : "Full",
-             origDate: t ? ymd(txDate(t)) : null };
+             origDate: t ? ymd(txDate(t)) : null, acct: t ? (inSavings(t) ? "savings" : "main") : (preset.acct || "main") };
   const dateVal = t ? ymd(txDate(t)) : ymd(new Date());
   openSheet(`
     <div class="sheet-h"><h2>${t ? "Edit transaction" : "Add transaction"}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
@@ -1207,6 +1275,7 @@ function openTx(id, preset){
     <div id="txIncome"></div>
     <label class="field"><span>Note (optional)</span><input class="input" id="txNote" placeholder="What was it for?" value="${t && t.note !== "No description" ? esc(t.note) : ""}"></label>
     <label class="field"><span>Date</span><input class="input" id="txDate" type="date" value="${dateVal}" max="${ymd(new Date())}"></label>
+    <div class="field"><span>Account</span><div class="seg" id="txAcct"></div></div>
     <div class="sheet-actions">
       <button class="btn btn-primary" id="txSave" onclick="saveTx()">${t ? "Save changes" : "Add"}</button>
       ${t ? `<button class="btn btn-danger" onclick="armThen(this, () => deleteTx('${esc(t.id)}'))">Delete transaction</button>` : ""}
@@ -1218,6 +1287,7 @@ function paintTxForm(){
   const f = txForm;
   $("txSeg").innerHTML = `<button class="${f.type === "Expense" ? "on out" : ""}" onclick="setTxType('Expense')">Money out</button><button class="${f.type === "Income" ? "on in" : ""}" onclick="setTxType('Income')">Money in</button>`;
   const list = f.type === "Income" ? IN_CATS : OUT_CATS;
+  $("txAcct").innerHTML = `<button class="${f.acct !== "savings" ? "on" : ""}" onclick="txForm.acct='main';paintTxForm()">Kotak / cash</button><button class="${f.acct === "savings" ? "on" : ""}" onclick="txForm.acct='savings';paintTxForm()">Union savings</button>`;
   $("txCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${f.cat === n ? "on" : ""}" onclick="txForm.cat=${esc(JSON.stringify(n))};paintTxForm()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
   $("txIncome").innerHTML = f.type !== "Income" ? "" : `
     <div class="row2">
@@ -1239,7 +1309,12 @@ async function saveTx(){
   if(!f.cat){ toast("Pick a category"); return; }
   const dv = $("txDate").value || ymd(new Date());
   const isInc = f.type === "Income";
-  const row = { type: f.type, cat: f.cat, note: $("txNote").value.trim() || "No description", amt,
+  // the account is kept in the note, the way SMS and imports save it ("… · Union"): Union never counts in Balance
+  let note = $("txNote").value.trim() || "No description";
+  const wasU = bankOf(note) === SAVINGS_BANK;
+  if(f.acct === "savings" && !wasU) note = note.replace(/ · (Kotak|SBI|HDFC|ICICI|Axis)$/i, "") + " · " + SAVINGS_BANK;
+  if(f.acct !== "savings" && wasU) note = note.replace(/\s*·\s*Union\s*$/i, "").trim() || "No description";
+  const row = { type: f.type, cat: f.cat, note, amt,
                 client_id: isInc ? (f.client || null) : null, payment_type: isInc ? f.pay : null };
   if(!f.id || dv !== f.origDate){
     const [y, m, d] = dv.split("-").map(Number);
@@ -1605,6 +1680,8 @@ function renderMore(){
       <button class="li" onclick="go('import')"><span class="ico">📄</span><span class="t"><b>Import a statement</b><small>PhonePe, Google Pay, Paytm or bank PDF</small></span><span class="chev">›</span></button>
       <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
+      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>30 Nov balances: Kotak and Union</b><small>Union is emergency savings, kept apart from Balance</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
       <button class="li" onclick="logout()"><span class="ico">🚪</span><span class="t"><b>Log out</b></span></button>
@@ -3156,7 +3233,8 @@ function demoClient(){
     t(2,10,"Expense","Medical",205,"Pharmacy"), t(3,16,"Expense","Shopping",1299,"SD card"), t(4,9,"Expense","Travel",180,"Auto"),
     t(5,19,"Expense","Entertainment",199,"Movie"), t(6,12,"Expense","Bills",399,"Mobile recharge"), t(7,15,"Income","Freelance Payment",9000,"Advance","c2","Advance"),
     t(8,13,"Expense","Food",310,"Biryani"), t(9,10,"Expense","Camera Gear",3500,"Lens filter"), t(10,8,"Expense","Tea/Coffee",60,"Coffee"),
-    t(12,17,"Expense","Self Transfer",5000,"Kotak to Union"), t(12,17,"Income","Self Transfer",5000,"Kotak to Union"),
+    t(12,17,"Expense","Self Transfer",5000,"Dangeti Nitish · Kotak"), t(12,17,"Income","Self Transfer",5000,"Self transfer · Union"),
+    t(11,10,"Expense","Bike Service",1450,"Bike service · Kotak"), t(13,9,"Income","Interest/Cashback",112,"SB interest · Union"),
     t(14,11,"Expense","EMI/Debt",4500,"EMI · Bike loan",null,null,"d1"), t(16,14,"Expense","Food",180,"Snacks"), t(18,9,"Income","Freelance Payment",6000,"Advance","c3","Advance"),
     t(22,12,"Expense","Fuel",600,"Petrol"), t(26,19,"Expense","Shopping",2200,"Shoes"), t(30,10,"Income","Freelance Payment",20000,"Advance","c1","Advance"),
     t(33,13,"Expense","Food",350,"Lunch"), t(38,18,"Expense","Bills",1200,"Electricity"), t(45,11,"Expense","Travel",900,"Bus to Vizag"),
