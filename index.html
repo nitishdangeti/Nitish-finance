@@ -2993,16 +2993,18 @@ function openSmsSetup(key){
     <p class="muted" style="margin-top:0;font-size:14px">Do this on your iPhone, in Safari, while logged in here. It takes about 5 minutes, once.</p>
     <div class="section-t">1 · Your private key</div>
     ${key ? copyRow("Private key (shown only now)", key)
-            + `<div class="demo-bar" style="margin:10px 0 0">This new key has turned off your old one. Paste it as <b>p_key</b> into <b>both</b> automations (Kotak and Union): one still using the old key no longer reaches To review.</div>`
-          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. <b>Making a new key turns off the old one at once</b>: you then have to paste the new key into <b>both</b> automations. If a Shortcut ever shows “wrong key”, make a new key here and do that.</p>
+            + `<div class="demo-bar" style="margin:10px 0 0">This new key has turned off your old one. Paste it as <b>p_key</b> into <b>all four</b> automations: one still using the old key no longer reaches To review.</div>`
+          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. <b>Making a new key turns off the old one at once</b>: you then have to paste the new key into <b>all four</b> automations. If a Shortcut ever shows “wrong key”, make a new key here and do that.</p>
              <button class="btn btn-primary" ${hasInbox ? "" : "disabled"} onclick="makeSmsKey()">Create my private key</button>`}
-    <div class="section-t">2 · Two automations in the Shortcuts app</div>
+    <div class="section-t">2 · Four automations in the Shortcuts app</div>
     <ol class="steps">
       <li><b>Automation → ＋ → Message</b>. Message Contains: <b>UPI Ref</b> (Kotak). Choose <b>Run Immediately</b> → Next → New Blank Automation.</li>
       <li>Add <b>Get Contents of URL</b>, tap “Show More”: Method <b>POST</b>; Headers: <b>apikey</b> = the key below; Request Body <b>JSON</b> with <b>p_key</b> = your private key and <b>p_sms</b> = <b>Shortcut Input</b>.</li>
       <li>Add <b>URL Encode</b> → Shortcut Input. Then <b>Text</b>: the site link below + the <b>URL Encoded Text</b>. Then <b>Open URLs</b>. Done.</li>
-      <li>Make a second automation the same way with Message Contains: <b>Bal Rs</b> (Union Bank), with the <b>same private key</b>.</li>
+      <li>Make three more automations the same way, each with the <b>same private key</b>. Message Contains:
+        <b>Bal Rs</b> (Union Bank), <b>debited</b> and <b>credited</b> (Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS: they have no “UPI Ref”, so without these they never reach the app).</li>
     </ol>
+    <p class="muted" style="font-size:13px">An SMS caught by two automations is kept once. Don't use the word “Kotak” alone: it would also send your OTP messages.</p>
     ${copyRow("URL for Get Contents of URL", SMS_ENDPOINT)}
     ${copyRow("apikey header value", SUPABASE_ANON_KEY, SUPABASE_ANON_KEY.slice(0, 22) + "…")}
     ${copyRow("Site link for the Text action", site + "#sms=")}
@@ -3025,7 +3027,7 @@ async function makeSmsKey(){
     const { error } = await sb.from("inbox_keys").upsert({ user_id: currentUser.id, key_hash: hash, created_at: new Date().toISOString() });
     if(error){ toast("Couldn't create the key: " + error.message); return; }
     openSmsSetup(key);
-    toast("New key made: paste it into both automations, the old key no longer works");
+    toast("New key made: paste it into all four automations, the old key no longer works");
   } finally { makeSmsKey.busy = false; }
 }
 
