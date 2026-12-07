@@ -301,6 +301,18 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .scanpay .tx-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .scanpay b{font-size:15px;color:var(--text)}
 .scanpay small{font-size:12.5px;color:var(--muted)}
+.payrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.payrow .scanpay{margin:0}
+.people{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.people::-webkit-scrollbar{display:none}
+.person{flex-shrink:0;display:flex;align-items:center;gap:8px;max-width:220px;padding:8px 6px 8px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);text-align:left}
+.person .pk{display:flex;flex-direction:column;min-width:0}
+.person b{font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .rm{flex-shrink:0;width:22px;height:22px;border-radius:999px;color:var(--faint);font-size:12px}
+.gap-row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.gap-row:last-child{border-bottom:0}
+.gap-row small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
 .scan-box{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1/1;max-height:60vh}
 .scan-box video{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center}
 .scan-zoom{display:flex;justify-content:center;gap:8px;margin-top:10px}
@@ -585,6 +597,7 @@ async function onLoggedIn(user){
   if(h.startsWith("sms=")) openSmsFromHash();
   // #scan (the lock screen widget): the Scan & Pay camera at once, unless a payment you started still needs an answer
   if(h === "scan"){ clearScanHash(); if(!readPendingPay()) openScanPay(); }
+  if(h === "send"){ clearScanHash(); if(!readPendingPay()) openSendMoney(); }
   try{ await loading; }catch(e){ console.error(e); }
   if(gen !== sessionGen) return;                 // logged out meanwhile
   renderAll();
@@ -792,24 +805,39 @@ function openStartBalance(){
   const waiting = inboxItems().length + tx.filter(t => t.needs_review && txDate(t) >= ASK_FROM).length;   // bank SMS + statement entries not yet approved
   openSheet(`
     <div class="sheet-h"><h2>Your bank balances</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open each bank app and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>Kotak and cash</b> only. <b>Union</b> is your emergency savings, shown on its own and never added to Balance.</div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open each bank app and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>Kotak and cash</b> only. <b>Union</b> is your emergency savings, shown on its own and never added to Balance. If the app doesn't match, it shows what's missing.</div>
     ${waiting ? `<div class="demo-bar" style="margin:0 0 12px">${waiting} payment${waiting > 1 ? "s are" : " is"} waiting for review on Home. Approve or delete ${waiting > 1 ? "them" : "it"} first, then enter your balances.</div>` : ""}
     <label class="field"><span>Kotak + cash now (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${esc(kNow)}" placeholder="e.g. 25000"></label>
     <label class="field"><span>Union (emergency savings) now (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${esc(uNow)}" placeholder="e.g. 10000"></label>
     <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
 }
+// what Balance and the Union line show today
+function appNow(pot){ return Math.round(((pot === "savings" ? savingsStart() : mainStart()) + netSinceStart(pot)) * 100) / 100; }
+let bankCheck = null;
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
   const read = id => { const raw = String($(id).value || "").replace(/[,\s₹]/g, ""); return raw === "" ? NaN : Number(raw); };
   const kNow = read("sbAmt"), uNow = read("svAmt");
   if(!Number.isFinite(kNow)){ toast("Enter what Kotak shows now, like 25000"); $("sbAmt").focus(); return; }
   if(!Number.isFinite(uNow)){ toast("Enter what Union shows now (0 if it's empty)"); $("svAmt").focus(); return; }
-  btn.disabled = true;
+  const r2 = n => Math.round(n * 100) / 100;
+  // balances already set: compare with the bank first. A gap is almost always a payment with no bank SMS
+  if(mainStartSet()){
+    const gaps = [["main", "Kotak", r2(kNow), appNow("main")], ["savings", SAVINGS_BANK, r2(uNow), appNow("savings")]]
+      .map(([pot, bank, bankAmt, app]) => ({ pot, bank, bankAmt, app, gap: r2(bankAmt - app) }));
+    if(gaps.every(g => Math.abs(g.gap) < 1)){ closeSheet(); toast("✓ Both match your bank"); return; }
+    bankCheck = { kNow: r2(kNow), uNow: r2(uNow), gaps };
+    showBankGaps(); return;
+  }
+  await rebaseBalances(r2(kNow), r2(uNow), btn);
+}
+// keep what you typed as today's balances: the 1 Dec figure the app counts from is worked out from what it has recorded
+async function rebaseBalances(kNow, uNow, btn){
+  if(btn) btn.disabled = true;
   try{
     const r2 = n => Math.round(n * 100) / 100, at = new Date().toISOString();
-    // kept as the 30 Nov figure the app counts from, so Balance comes out at exactly what you typed today
-    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: r2(kNow), set_at: at };
-    const savings = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: SAVINGS_BANK, now: r2(uNow), set_at: at };
+    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: kNow, set_at: at };
+    const savings = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: SAVINGS_BANK, now: uNow, set_at: at };
     // kept with your login, so the phone and the laptop show the same balances
     const { data, error } = await sb.auth.updateUser({ data: { start_balance: value, savings_balance: savings } });
     if(error){ toast("Couldn't save: " + error.message); return; }
@@ -817,7 +845,40 @@ async function saveStartBalance(){
     else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value, savings_balance: savings };
     month = { y: new Date().getFullYear(), m: new Date().getMonth() };
     closeSheet(); renderAll(); toast("Balances saved");
-  } finally { if($("sbSave") === btn) btn.disabled = false; }
+  } finally { if(btn && btn.isConnected) btn.disabled = false; }
+}
+function showBankGaps(){
+  const c = bankCheck; if(!c) return;
+  const row = g => Math.abs(g.gap) < 1
+    ? `<div class="gap-row"><span><b>${esc(g.bank)}</b><small>Matches your bank</small></span><b class="paid">✓</b></div>`
+    : `<div class="gap-row"><span><b>${esc(g.bank)}</b><small>Bank ${esc(money(g.bankAmt))} · app ${esc(money(g.app))}</small></span>
+        <b class="${g.gap < 0 ? "" : "paid"}" style="text-align:right">${g.gap < 0 ? money(-g.gap) + "<small>spent, not in the app</small>" : money(g.gap) + "<small>came in, not in the app</small>"}</b></div>`;
+  openSheet(`
+    <div class="sheet-h"><h2>Some payments are missing</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px">Your bank and the app don't match. This is usually a payment that sent no bank SMS: UPI Lite, a card, an autopay, or an SMS that never came.</div>
+    <div class="card" style="margin:12px 0 0;padding:4px 14px">${c.gaps.map(row).join("")}</div>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" id="gapAdd" onclick="addMissedGaps()">Add the difference as missed payments</button>
+      <button class="btn btn-soft" onclick="closeSheet();go('import')">Find them: import a PhonePe / bank statement</button>
+      <button class="btn btn-soft" id="gapFix" onclick="rebaseBalances(bankCheck.kNow, bankCheck.uNow, this)">Only fix the balance</button>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-top:10px">Missed payments are saved as "Other" for today, so Money in / out stay right. Change them in Activity when you find what they were.</div>`);
+}
+async function addMissedGaps(){
+  const c = bankCheck, btn = $("gapAdd"); if(!c || !btn || btn.disabled) return;
+  btn.disabled = true;
+  try{
+    const at = new Date().toISOString();
+    for(const g of c.gaps.filter(g => Math.abs(g.gap) >= 1)){
+      const row = { user_id: currentUser.id, type: g.gap < 0 ? "Expense" : "Income", cat: "Other", amt: Math.abs(g.gap),
+                    note: (g.gap < 0 ? "Missed payment (no SMS)" : "Missed money in (no SMS)") + " · " + g.bank, created_at: at };
+      const { data, error } = await writeTx("insert", row);
+      if(error){ toast("Couldn't save: " + error.message); renderAll(); return; }
+      if(data && data[0]) tx.push(data[0]);
+    }
+    bankCheck = null; month = { y: new Date().getFullYear(), m: new Date().getMonth() };
+    closeSheet(); renderAll(); toast("Added: Balance now matches your bank");
+  } finally { if(btn.isConnected) btn.disabled = false; }
 }
 // ---------- privacy: balances stay hidden when the app opens, so someone beside you can't read them ----------
 function hideOnOpen(){ try{ return localStorage.getItem("nf_hide_balance") !== "0"; }catch(e){ return true; } }
@@ -862,7 +923,10 @@ function renderHome(){
       <div><div class="hello">${greeting()}</div><h1>Overview</h1></div>
       <div style="display:flex;gap:8px;align-items:center">${monthSwitch()}<button class="gear" onclick="go('more')" aria-label="Settings">⚙️</button></div>
     </header>
-    <button class="scanpay" onclick="openScanPay()"><span class="em">📷</span><span class="tx-main"><b>Scan &amp; Pay</b><small>Scan a UPI QR, pay in PhonePe or Google Pay: it's saved here at once</small></span><span class="chev muted">›</span></button>
+    <div class="payrow">
+      <button class="scanpay" onclick="openScanPay()"><span class="em">📷</span><span class="tx-main"><b>Scan &amp; Pay</b><small>Scan a UPI QR</small></span></button>
+      <button class="scanpay" onclick="openSendMoney()"><span class="em">💸</span><span class="tx-main"><b>Send money</b><small>To a UPI ID or number</small></span></button>
+    </div>
     ${reviewCardHtml()}
     ${statementReviewHtml()}
     <div class="home-grid">
@@ -1699,7 +1763,7 @@ function renderMore(){
       <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
       <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
-      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Bank balances: Kotak and Union</b><small>Type what your bank apps show now</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>Kotak and Union balances · finds payments the SMS missed</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
       <button class="li" onclick="logout()"><span class="ico">🚪</span><span class="t"><b>Log out</b></span></button>
@@ -2734,9 +2798,10 @@ function openSmsFromHash(){
 }
 window.addEventListener("hashchange", async () => {
   // the widget opened #scan while the app was already open in this tab
-  if(currentUser && location.hash === "#scan"){
+  if(currentUser && (location.hash === "#scan" || location.hash === "#send")){
+    const send = location.hash === "#send";
     clearScanHash();
-    if(readPendingPay()){ if(!$("sheetWrap").classList.contains("hidden")) closeSheet(); checkPendingPay(); } else openScanPay();
+    if(readPendingPay()){ if(!$("sheetWrap").classList.contains("hidden")) closeSheet(); checkPendingPay(); } else if(send) openSendMoney(); else openScanPay();
     return;
   }
   if(!currentUser || !location.hash.startsWith("#sms=")) return;
@@ -3200,7 +3265,101 @@ async function confirmPendingPay(){
   } finally { if($("pcYes") === btn) btn.disabled = false; }
 }
 function cancelPendingPay(){ writePendingPay(null); closeSheet(); toast("Not saved"); }
-function reopenPay(){ const p = readPendingPay(); if(p) location.href = upiLink(p, p.amt, p.app, p.note); }
+function reopenPay(){ const p = readPendingPay(); if(!p) return; if(p.phone) openAppWithNumber(p.app, p.phone); else location.href = upiLink(p, p.amt, p.app, p.note); }
+
+// ---------- Send money: to a UPI ID or a mobile number, no QR needed ----------
+// People you sent to before, on this phone only (a UPI ID or number is never put in the app's code or sent anywhere else)
+function payeeStore(){ return "nf_payees_" + ((currentUser && currentUser.id) || "demo"); }
+function readPayees(){ try{ const a = JSON.parse(localStorage.getItem(payeeStore()) || "[]"); return Array.isArray(a) ? a.filter(x => x && x.to) : []; }catch(e){ return []; } }
+function writePayees(list){ try{ localStorage.setItem(payeeStore(), JSON.stringify(list.slice(0, 12))); }catch(e){} }
+function rememberPayee(name, to){ writePayees([{ name: name || "", to }].concat(readPayees().filter(x => x.to.toLowerCase() !== to.toLowerCase()))); }
+// "name@bank" → { upi }, an Indian mobile number (+91 or 0 in front is fine) → { phone }, anything else → null
+function parsePayTo(text){
+  const v = String(text || "").trim().replace(/\s+/g, "");
+  if(/^[\w.\-]{2,}@[a-z][\w.\-]+$/i.test(v)) return { upi: v };
+  const d = v.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  return /^[6-9]\d{9}$/.test(d) ? { phone: d } : null;
+}
+function isIOS(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+const CAN_PICK_CONTACT = "contacts" in navigator && "ContactsManager" in window;   // Android Chrome; iPhone browsers can't
+let sendForm = null;
+function openSendMoney(){
+  stopScan();
+  sendForm = { cat: "Sent to People" };
+  openSheet(`
+    <div class="sheet-h"><h2>Send money</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div id="sendPeople"></div>
+    <label class="field"><span>UPI ID or mobile number</span><input class="input" id="sendTo" placeholder="name@okaxis or 98xxxxxxxx" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    ${CAN_PICK_CONTACT ? `<button class="btn btn-soft" style="width:100%;margin-top:10px" onclick="pickContact()">📇 Pick from contacts</button>` : ""}
+    <label class="field"><span>Name (optional)</span><input class="input" id="sendName" placeholder="Who is it?" autocomplete="off"></label>
+    <div class="amount"><span>₹</span><input id="sendAmt" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+    <div class="field"><span>Category</span><div class="cats" id="sendCats"></div></div>
+    <label class="field"><span>Note (optional)</span><input class="input" id="sendNote" placeholder="What is it for?"></label>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" onclick="sendWith('phonepe')">Pay with PhonePe</button>
+      <button class="btn btn-soft" onclick="sendWith('gpay')">Pay with Google Pay</button>
+      <button class="btn btn-soft" onclick="sendWith('upi')">Other UPI app</button>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-top:10px">A UPI ID opens the payment with the amount filled in. A mobile number is copied: in PhonePe or Google Pay tap "To mobile number" and paste it. It's saved here when you come back and say it went through. This app never sees your UPI PIN.</div>`);
+  paintSendPeople(); paintSendCats();
+}
+function paintSendPeople(){
+  const box = $("sendPeople"); if(!box) return;
+  const people = readPayees();
+  box.innerHTML = people.length ? `<div class="field" style="margin-top:4px"><span>Sent before</span><div class="people">${people.map((x, i) => `<div class="person">
+      <button class="pk" onclick="pickPayee(${i})"><b>${esc(x.name || x.to)}</b>${x.name ? `<small>${esc(x.to)}</small>` : ""}</button>
+      <button class="rm" onclick="forgetPayee(${i})" aria-label="Remove">✕</button></div>`).join("")}</div></div>` : "";
+}
+// the category is one line ("Sent to People" is picked for you); Change opens the full list
+function paintSendCats(){
+  const box = $("sendCats"); if(!box || !sendForm) return;
+  if(!sendForm.open){
+    const c = OUT_CATS.find(x => x[0] === sendForm.cat) || ["Sent to People", "💸"];
+    box.className = ""; box.innerHTML = `<div class="gap-row" style="padding:4px 2px"><span>${c[1]} ${esc(c[0])}</span><button class="link" onclick="sendForm.open=true;paintSendCats()">Change</button></div>`;
+    return;
+  }
+  box.className = "cats";
+  box.innerHTML = OUT_CATS.map(([n, ic]) => `<button class="cat ${sendForm.cat === n ? "on" : ""}" onclick="sendForm.cat=${esc(JSON.stringify(n))};sendForm.open=false;paintSendCats()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+}
+function pickPayee(i){
+  const x = readPayees()[i]; if(!x || !$("sendTo")) return;
+  $("sendTo").value = x.to; $("sendName").value = x.name || "";
+  $("sendAmt").focus();
+}
+function forgetPayee(i){ const list = readPayees(); list.splice(i, 1); writePayees(list); paintSendPeople(); }
+async function pickContact(){
+  try{
+    const [c] = await navigator.contacts.select(["name", "tel"], { multiple: false });
+    if(!c) return;
+    const tel = (c.tel || []).map(parsePayTo).find(x => x && x.phone);
+    if(c.name && c.name[0] && $("sendName")) $("sendName").value = c.name[0];
+    if(tel && $("sendTo")) $("sendTo").value = tel.phone; else toast("That contact has no Indian mobile number");
+  }catch(e){}
+}
+function sendWith(app){
+  if(!sendForm || !$("sendTo")) return;
+  const to = parsePayTo($("sendTo").value);
+  if(!to){ toast("Enter a UPI ID (like name@okaxis) or a 10-digit mobile number"); $("sendTo").focus(); return; }
+  const amt = Math.round(parseFloat(String($("sendAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
+  if(!(amt > 0)){ toast("Enter the amount"); $("sendAmt").focus(); return; }
+  if(!sendForm.cat){ toast("Pick a category"); return; }
+  if(to.phone && app === "upi"){ toast("For a mobile number, use PhonePe or Google Pay"); return; }
+  const typed = $("sendName").value.trim(), dest = to.upi || to.phone, name = typed || dest, note = $("sendNote").value.trim();
+  const pend = { pa: to.upi || "", phone: to.phone || "", pn: typed, name, amt, cat: sendForm.cat, note, at: new Date().toISOString(), app, params: [] };
+  rememberPayee(typed, dest);
+  writePendingPay(pend);
+  showPayConfirm(pend);
+  if(to.phone) openAppWithNumber(app, to.phone);
+  else { const link = upiLink({ pa: to.upi, pn: typed, params: [] }, amt, app, note); setTimeout(() => { location.href = link; }, 80); }
+}
+// a mobile number can't be put in a payment link: copy it, then open the app's home screen to pay "To mobile number"
+function openAppWithNumber(app, phone){
+  const home = app === "gpay" ? (isIOS() ? "gpay://" : "tez://") : "phonepe://";
+  let copied = false;
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(phone).catch(() => {}); copied = true; } }catch(e){}
+  toast(copied ? `${phone} copied: in ${payAppName(app)} tap "To mobile number" and paste` : `In ${payAppName(app)}, pay to ${phone}`);
+  setTimeout(() => { location.href = home; }, 900);
+}
 // back in the app (or opened again) with a payment you started: ask about it, unless another sheet is open
 async function checkPendingPay(){
   if(!currentUser || document.visibilityState !== "visible") return;
