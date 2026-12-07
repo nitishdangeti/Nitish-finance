@@ -117,9 +117,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .eye{flex-shrink:0;font-size:12px;font-weight:600;color:#B9C4D0;background:rgba(11,15,20,.45);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 11px}
 .secret{letter-spacing:.06em;cursor:pointer}
-.savings{background:radial-gradient(120% 140% at 0% 0%,rgba(59,130,246,.22),transparent 55%),var(--surface)}
-.big2{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
-.big2.neg{color:var(--red)}
+.mini-acct{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;margin:-4px 0 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:13px;color:#B9C4D0}
+.mini-acct b{color:var(--text);font-weight:600}
+.mini-acct b.neg{color:var(--red)}
 
 /* donut + legend */
 .donut-wrap{display:flex;align-items:center;gap:16px}
@@ -751,13 +751,17 @@ function savingsStart(){
   return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
 function savingsSet(){ return !!userMeta().savings_balance; }
+// Kotak's own 30 Nov balance. The single figure entered before Union was kept apart was for all banks together
+// (Union included), so it is not used for Kotak: Kotak counts only once both 30 Nov balances are entered.
+function mainStartSet(){ return startBalanceSet() && savingsSet(); }
+function mainStart(){ return mainStartSet() ? startBalance() : 0; }
 // money brought into month (y, m): the starting balance plus counted money in minus money out from 1 Dec 2026 up to
 // the 1st of (y, m). One pass over tx; n = how many entries that covers. A month before Dec 2026 stands on its own (old).
 // pot "main" (Balance) or "savings" (Union). Money moved between your own accounts counts here, in the account it moved.
 function carryBefore(y, m, pot = "main"){
   const start = new Date(y, m, 1).getTime(), from = ASK_FROM.getTime();
   if(start < from) return { sum: 0, n: 0, old: true };
-  let sum = pot === "savings" ? savingsStart() : startBalance(), n = 0;
+  let sum = pot === "savings" ? savingsStart() : mainStart(), n = 0;
   for(const t of tx){
     if(t.needs_review || !inPot(t, pot)) continue;
     const d = txDate(t).getTime(); if(!(d >= from && d < start)) continue;   // before the start, this month or later
@@ -812,20 +816,15 @@ function toggleHideOnOpen(){
 document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "hidden" && hideOnOpen() && !amountsHidden){ amountsHidden = true; if(view === "home") renderView("home"); }
 });
-// Union (emergency savings) on its own: its balance at the end of the month on screen, never added to Balance
-function savingsCardHtml(){
+// Union (emergency savings): one small line under Balance, never added to it
+function savingsLineHtml(){
   const c = carryBefore(month.y, month.m, "savings");
-  let uin = 0, uout = 0;
-  tx.forEach(t => { if(t.needs_review || !inSavings(t) || !inMonth(t, month.y, month.m)) return; if(t.type === "Income") uin += Number(t.amt) || 0; else uout += Number(t.amt) || 0; });
-  const bal = Math.round((c.sum + uin - uout) * 100) / 100;
-  return `<div class="card savings">
-      <div class="card-h" style="margin-bottom:6px"><h3>🛟 Union · Emergency savings</h3>${c.old ? "" : eyeBtn()}</div>
-      ${c.old ? `<div class="muted" style="font-size:13px">Union is counted from 1 Dec 2026, on its own. It is never added to your Balance.</div>`
-      : `<div class="big2 ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
-      <div class="muted" style="font-size:13px">Kept apart: not added to your Balance</div>
-      ${uin || uout ? `<div class="today"><span>${isCurrentMonth() ? "This month" : esc(monthName(month.y, month.m, true))}</span><b>${secret(`+${money(uin)} in · −${money(uout)} out`)}</b></div>` : ""}
-      ${savingsSet() ? "" : `<div class="carry" style="margin:10px 0 0">Union's 30 Nov balance: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter it</button></div>`}`}
-    </div>`;
+  if(c.old) return "";
+  if(!savingsSet()) return `<div class="mini-acct"><span>🛟 Union savings</span><span>not entered · <button class="link" onclick="openStartBalance()">Enter</button></span></div>`;
+  let net = 0;
+  tx.forEach(t => { if(t.needs_review || !inSavings(t) || !inMonth(t, month.y, month.m)) return; net += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); });
+  const bal = Math.round((c.sum + net) * 100) / 100;
+  return `<div class="mini-acct"><span>🛟 Union savings</span><b class="${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</b></div>`;
 }
 function renderHome(){
   const { inc, out } = monthTotals(month.y, month.m, "main");         // Balance is Kotak and cash: Union is left out
@@ -850,29 +849,29 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="hero-top"><div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : (isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))) + " · Kotak & cash"}</div>${eyeBtn()}</div>
+          <div class="hero-top"><div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>${eyeBtn()}</div>
           <div class="big ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
           ${carry.old
             // before Dec 2026 the app doesn't know what was in the bank at the start of the month, so this isn't a balance;
             // November shows the 30 Nov bank balance you entered (it is what December starts from)
             ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
-              ? (startBalanceSet()
-                ? `<div class="carry">Kotak + cash on 30 Nov: <b class="${startBalance() < 0 ? "neg" : ""}">${secret(moneySigned(startBalance()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
+              ? (mainStartSet()
+                ? `<div class="carry">Bank balance on 30 Nov: <b class="${mainStart() < 0 ? "neg" : ""}">${secret(moneySigned(mainStart()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
+                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your 30 Nov Kotak balance</button></div>`)
               : `<div class="carry">Not your bank balance</div>`)
             : carry.first
-            ? (startBalanceSet()
+            ? (mainStartSet()
               ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov bank balance</button></div>`)
-            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balances</button></div>`}
+              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your 30 Nov Kotak balance</button></div>`)
+            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${secret(money(inc))}</b></div>
             <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${secret(money(out))}</b></div>
           </div>
-          ${moved ? `<div class="today"><span>${moved < 0 ? "Moved to Union / your other accounts" : "Moved in from Union / your other accounts"}</span><b>${secret(moneySigned(moved))}</b></div>` : ""}
+          ${moved ? `<div class="today"><span>${moved < 0 ? "Moved to your own accounts" : "Moved in from your own accounts"}</span><b>${secret(moneySigned(moved))}</b></div>` : ""}
           ${isCurrentMonth() ? `<div class="today"><span>Spent today</span><b>${money(spentToday)}</b></div>` : ""}
         </div>
-        ${savingsCardHtml()}
+        ${savingsLineHtml()}
         <div class="card">
           <div class="card-h"><h3>Where your money went</h3><span class="muted" style="font-size:13px">${esc(monthName(month.y, month.m, true))}</span></div>
           ${donutHtml()}
@@ -903,7 +902,7 @@ function renderHome(){
 }
 function donutHtml(){
   const by = {};
-  tx.forEach(t => { if(t.type === "Income" || !counted(t) || !inMonth(t, month.y, month.m)) return; by[t.cat] = (by[t.cat] || 0) + Number(t.amt); });
+  tx.forEach(t => { if(t.type === "Income" || !counted(t) || inSavings(t) || !inMonth(t, month.y, month.m)) return; by[t.cat] = (by[t.cat] || 0) + Number(t.amt); });   // Kotak and cash only, like Balance
   let rows = Object.entries(by).sort((a,b) => b[1] - a[1]);
   const total = rows.reduce((s,r) => s + r[1], 0);
   if(!total) return emptyHtml("🍩", "No spending in " + monthName(month.y, month.m) + " yet.");
@@ -1136,7 +1135,7 @@ async function applyAllOther(btn){
 }
 function barsHtml(){
   const months = [];
-  for(let i = 5; i >= 0; i--){ const d = new Date(month.y, month.m - i, 1); months.push({ y:d.getFullYear(), m:d.getMonth(), ...monthTotals(d.getFullYear(), d.getMonth()) }); }
+  for(let i = 5; i >= 0; i--){ const d = new Date(month.y, month.m - i, 1); months.push({ y:d.getFullYear(), m:d.getMonth(), ...monthTotals(d.getFullYear(), d.getMonth(), "main") }); }
   const max = Math.max(1, ...months.map(x => Math.max(x.inc, x.out)));
   const W = 320, H = 150, base = 120, top = 14, gw = W / 6, bw = 14;
   const bars = months.map((x, i) => {
