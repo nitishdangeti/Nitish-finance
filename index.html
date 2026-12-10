@@ -55,6 +55,19 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .ok{color:var(--green)}
 
 /* ---------- auth ---------- */
+.lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 24px calc(24px + env(safe-area-inset-bottom));text-align:center}
+.lock h2{margin:4px 0 6px;font-size:21px}
+.lock .sub{color:var(--muted);font-size:14px;min-height:20px;margin-bottom:14px}
+.lock .sub.err{color:#F87171}
+.pin-dots{display:flex;gap:14px;justify-content:center;margin:6px 0 22px}
+.pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line2);display:block}
+.pin-dots i.on{background:var(--text);border-color:var(--text)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px;justify-content:center}
+.pin-pad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:26px;font-weight:500}
+.pin-pad button:active{background:var(--surface2)}
+.pin-pad button.ghost{background:none;border:0;font-size:15px;color:var(--muted)}
+.pin-pad button:disabled{opacity:.35}
+.lock .foot{margin-top:22px;display:flex;flex-direction:column;gap:12px;align-items:center}
 .auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
 .auth-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px 22px}
 .logo{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#16A34A,#22C55E);display:grid;place-items:center;font-size:28px;font-weight:700;color:#04140A;margin:0 auto 14px}
@@ -335,7 +348,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
     <button class="btn btn-primary" id="authBtn" onclick="handleAuth()">Log in</button>
     <div class="alt">
       <button class="link" id="authSwitch" onclick="toggleAuthMode()">Create an account</button>
-      <button class="link" onclick="sendPasswordReset()">Forgot password?</button>
+      <button class="link" id="forgotBtn" onclick="sendPasswordReset()">Forgot password?</button>
     </div>
   </div>
 </div>
@@ -346,8 +359,10 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
     <h2>Set a new password</h2>
     <p>Choose a new password for your account</p>
     <label class="field"><span>New password</span><input id="newPassword" class="input" type="password" autocomplete="new-password"></label>
+    <label class="field"><span>Type it again</span><input id="newPassword2" class="input" type="password" autocomplete="new-password"></label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:-4px 0 10px"><input type="checkbox" onchange="$('newPassword').type=$('newPassword2').type=this.checked?'text':'password'"> Show password</label>
     <div id="resetError" class="error"></div>
-    <button class="btn btn-primary" onclick="setNewPassword()">Save new password</button>
+    <button class="btn btn-primary" id="resetBtn" onclick="setNewPassword()">Save new password</button>
   </div>
 </div>
 
@@ -381,6 +396,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
   <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 </div>
 <div id="toast" class="toast"></div>
+<div id="lockScreen" class="lock hidden" aria-live="polite"></div>
 
 <script>
 // ======================================================
@@ -423,7 +439,7 @@ const OUT_CATS = [
   ["Sent to People","💸","#FCA5A5"],["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
 const IN_CATS = [
   ["Freelance Payment","💼","#22C55E"],["Salary","💰","#10B981"],["Refund","↩️","#84CC16"],["Family","👪","#F59E0B"],
-  ["Rental Income","🔑","#2DD4BF"],["Interest/Cashback","🪙","#FACC15"],["Received from People","🤝","#60A5FA"],["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
+  ["Rental Income","🔑","#2DD4BF"],["Interest/Cashback","🪙","#FACC15"],["Received from People","🤝","#60A5FA"],["Borrowed","🤲","#F59E0B"],["Self Transfer","🔁","#64748B"],["Other","📦","#94A3B8"]];
 // keywords for the categories above that guessCategory's own rules don't know yet ([category, [words]], same shape as its rules).
 // Whole words in lower case, letters, digits and single spaces only (a plural "s" / "es" matches too), matched against the note
 // with punctuation turned into spaces, so "ATM/WDL" finds "atm" and "APPLE.COM/BILL" finds "apple com". Sort out Other uses them
@@ -453,11 +469,25 @@ const EXTRA_CAT_RULES = [
 ];
 const PAY_TYPES = ["Advance","Partial","Final","Full","Other"];
 const NOT_COUNTED = "Self Transfer";   // moving money between your own accounts is not income or spending
-// Union is the emergency savings account: it has its own balance and is never added to Balance (Kotak and cash).
-// A transaction is Union's when its note names Union last ("… · Union", how SMS and imports save it).
-const SAVINGS_BANK = "Union";
-function inSavings(t){ return bankOf(t.note) === SAVINGS_BANK; }
-// pot: undefined = every account (charts), "main" = Balance (all but Union), "savings" = Union only
+// Each login picks its own banks (kept with the login, so phone and laptop agree):
+//   main    = the banks counted in Balance, together with cash ("Kotak", "SBI + HDFC")
+//   savings = one account kept apart as emergency savings: its own balance, never added to Balance ("" = none)
+// A transaction is in savings when its note names that bank last ("… · Union", how SMS and imports save it).
+// A login that saved balances before banks could be chosen is Kotak + Union savings, as it always was.
+function userBanks(){
+  const m = userMeta(), b = m.banks;
+  let r;
+  if(b && Array.isArray(b.main)) r = { main: b.main.map(x => String(x || "").trim()).filter(Boolean), savings: String(b.savings || "").trim(), set: true };
+  else if(m.start_balance || m.savings_balance) r = { main: ["Kotak"], savings: (m.savings_balance && m.savings_balance.bank) || "Union", set: true };
+  else r = { main: [], savings: "", set: false };
+  [...r.main, r.savings].forEach(addBankName);
+  return r;
+}
+function savingsBank(){ return userBanks().savings; }
+function mainLabel(){ const m = userBanks().main; return m.length ? m.join(" + ") : "your bank"; }   // "Kotak", "SBI + HDFC"
+function mainTag(){ return userBanks().main[0] || ""; }                                              // the bank a main-pot note names
+function inSavings(t){ const sv = savingsBank(); return !!sv && bankOf(t.note) === sv; }
+// pot: undefined = every account (charts), "main" = Balance (all but savings), "savings" = the savings account only
 function inPot(t, pot){ return !pot || (pot === "savings" ? inSavings(t) : !inSavings(t)); }
 function catMeta(name, type){
   const lists = type === "Income" ? [IN_CATS, OUT_CATS] : [OUT_CATS, IN_CATS];
@@ -560,28 +590,75 @@ async function handleAuth(){
   $("authBtn").disabled = false;
   if(r.error){ err.textContent = r.error.message; return; }
   if(authMode === "signup" && !r.data.session){ err.className = "error ok"; err.textContent = "Account created. Check your email to confirm, then log in."; return; }
+  justTypedPassword = true;
   await onLoggedIn(r.data.session.user);
 }
+let justTypedPassword = false;
+// Supabase's own error words, in plain language
+function authErrorText(e){
+  const m = String((e && (e.message || e.msg)) || e || ""), code = String((e && (e.code || e.error_code)) || "");
+  if(/rate limit|over_email_send_rate_limit|too many/i.test(m + code)) return "Too many emails were sent in the last hour. Wait about an hour, then try once more. The last email you got still works if it's under an hour old.";
+  if(/security purposes|after \d+ seconds/i.test(m)) return "Please wait a minute before asking for another email.";
+  if(/not authori[sz]ed/i.test(m)) return "This app can't send email to that address yet. Ask the app's owner to set up email sending.";
+  if(/same_password|should be different/i.test(m + code)) return "That's your current password. Pick a new one.";
+  if(/weak_password|at least/i.test(m + code)) return "Pick a longer password (at least 6 characters).";
+  if(/session|jwt|expired|missing/i.test(m)) return "This reset link has expired. Go back, tap Forgot password and use the newest email.";
+  return m || "Something went wrong. Check your internet and try again.";
+}
 async function sendPasswordReset(){
-  const email = $("authEmail").value.trim(), err = $("authError");
+  const email = $("authEmail").value.trim(), err = $("authError"), btn = $("forgotBtn");
   err.className = "error"; err.textContent = "";
-  if(!email){ err.textContent = "Type your email above first, then tap Forgot password."; return; }
+  if(!email){ err.textContent = "Type your email above first, then tap Forgot password."; $("authEmail").focus(); return; }
+  if(btn.disabled) return;
+  btn.disabled = true;                                   // one email per minute: a second tap would only hit the limit
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  if(error){ err.textContent = error.message; return; }
-  err.className = "error ok"; err.textContent = "Reset link sent. Open it from your email to set a new password.";
+  if(error){ btn.disabled = false; err.textContent = authErrorText(error); return; }
+  err.className = "error ok";
+  err.textContent = "Reset link sent to " + email + ". Open the newest email (check Spam too) and tap the link once. Each link works once, for one hour; asking again makes the older ones stop working.";
+  setTimeout(() => { btn.disabled = false; }, 60e3);
 }
 async function setNewPassword(){
-  const p = $("newPassword").value, err = $("resetError"); err.textContent = "";
+  const p = $("newPassword").value, p2 = $("newPassword2").value, err = $("resetError"), btn = $("resetBtn");
+  err.className = "error"; err.textContent = "";
   if(!p || p.length < 6){ err.textContent = "Use at least 6 characters."; return; }
-  const { error } = await sb.auth.updateUser({ password: p });
-  if(error){ err.textContent = error.message; return; }
-  $("resetScreen").classList.add("hidden");
-  const { data } = await sb.auth.getSession();
-  if(data.session) await onLoggedIn(data.session.user);
-  toast("Password updated");
+  if(p !== p2){ err.textContent = "The two passwords don't match. Type them again."; return; }
+  if(btn.disabled) return;
+  btn.disabled = true;
+  try{
+    const { error } = await sb.auth.updateUser({ password: p });
+    if(error){ err.textContent = authErrorText(error); return; }
+    recovering = false;
+    $("newPassword").value = $("newPassword2").value = "";
+    $("resetScreen").classList.add("hidden");
+    const { data } = await sb.auth.getSession();
+    if(data.session) await onLoggedIn(data.session.user);
+    else $("authScreen").classList.remove("hidden");
+    // the email link opens in Safari: the app on the home screen is separate and still has its old login
+    toast(isStandalone() ? "Password updated" : "Password updated. In the app on your home screen, log in with the new password.");
+  } finally { btn.disabled = false; }
+}
+function isStandalone(){ try{ return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }catch(e){ return false; } }
+// a reset link opens the site with "#…type=recovery" (or "?code=…"): the person must choose a new password before the app
+// opens, even though the link also logs them in. A used or expired link comes back as "#error=…": say so on the login screen.
+let recovering = /(?:^|[#&?])type=recovery\b/.test(location.hash + location.search);
+const authLinkError = (() => {
+  const q = new URLSearchParams(location.hash.slice(1) + "&" + location.search.slice(1));
+  if(!q.get("error") && !q.get("error_code")) return "";
+  const code = q.get("error_code") || "", d = q.get("error_description") || "";
+  return /otp_expired|expired|invalid/i.test(code + d)
+    ? "That link has expired or was already used. Type your email and tap Forgot password to get a new one, then open only the newest email."
+    : d.replace(/\+/g, " ") || "That link didn't work. Try again.";
+})();
+function showResetScreen(){
+  $("authScreen").classList.add("hidden"); $("appScreen").classList.add("hidden"); $("resetScreen").classList.remove("hidden");
+  try{ history.replaceState(null, "", location.pathname + location.search.replace(/[?&](code|type)=[^&]*/g, "")); }catch(e){}   // the tokens leave the address bar
+  setTimeout(() => $("newPassword") && $("newPassword").focus(), 200);
 }
 async function onLoggedIn(user){
+  if(recovering){ showResetScreen(); return; }          // a reset link: new password first, then the app
   currentUser = user;
+  if(lockCfg() && !justTypedPassword) showLock();        // app lock: before anything shows (a password just typed is enough)
+  justTypedPassword = false;
   const gen = sessionGen;
   $("authScreen").classList.add("hidden"); $("resetScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
@@ -596,8 +673,8 @@ async function onLoggedIn(user){
   // a bank SMS link: show the payment sheet straight away; your data loads behind it
   if(h.startsWith("sms=")) openSmsFromHash();
   // #scan (the lock screen widget): the Scan & Pay camera at once, unless a payment you started still needs an answer
-  if(h === "scan"){ clearScanHash(); if(!readPendingPay()) openScanPay(); }
-  if(h === "send"){ clearScanHash(); if(!readPendingPay()) openSendMoney(); }
+  if(h === "scan"){ clearScanHash(); if(!readPendingPay()) runWhenUnlocked(openScanPay); }      // the camera starts only after unlocking
+  if(h === "send"){ clearScanHash(); if(!readPendingPay()) runWhenUnlocked(openSendMoney); }
   try{ await loading; }catch(e){ console.error(e); }
   if(gen !== sessionGen) return;                 // logged out meanwhile
   renderAll();
@@ -612,17 +689,23 @@ async function logout(){
   currentUser = null; tx = []; clients = []; owes = []; txLoaded = false;
   inbox = []; hasInbox = false; inboxLoadedAt = 0; smsForm = null; removedAt.clear(); savedInbox.clear(); busyInbox.clear();   // the next login must not show this To review
   $("appScreen").classList.add("hidden"); $("authScreen").classList.remove("hidden");
-  $("authEmail").value = ""; $("authPass").value = ""; closeSheet();
+  $("authEmail").value = ""; $("authPass").value = ""; closeSheet(); hideLock();
 }
 (async () => {
   sb.auth.onAuthStateChange((event) => {
-    if(event === "PASSWORD_RECOVERY"){
-      $("authScreen").classList.add("hidden"); $("appScreen").classList.add("hidden"); $("resetScreen").classList.remove("hidden");
-    }
+    if(event === "PASSWORD_RECOVERY"){ recovering = true; showResetScreen(); }
   });
   const { data } = await sb.auth.getSession();
   if(data.session) await onLoggedIn(data.session.user);
-  else $("authScreen").classList.remove("hidden");
+  else if(recovering && !authLinkError){ showResetScreen(); $("resetError").textContent = "This reset link has expired. Go back, tap Forgot password and use the newest email."; }
+  else {
+    recovering = false;
+    $("authScreen").classList.remove("hidden");
+    if(authLinkError){
+      $("authError").className = "error"; $("authError").textContent = authLinkError;
+      try{ history.replaceState(null, "", location.pathname); }catch(e){}
+    }
+  }
 })();
 
 // ---------- data ----------
@@ -758,12 +841,13 @@ function startBalance(){
   const s = userMeta().start_balance;
   return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
-// Union's balance on 30 Nov 2026 (kept with your login like the main one)
+// the savings account's balance on 30 Nov 2026 (kept with your login like the main one); no savings account: 0
 function savingsStart(){
+  if(!savingsBank()) return 0;
   const s = userMeta().savings_balance;
   return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
-function savingsSet(){ return !!userMeta().savings_balance; }
+function savingsSet(){ return !savingsBank() || !!userMeta().savings_balance; }
 // Kotak's own 30 Nov balance. The single figure entered before Union was kept apart was for all banks together
 // (Union included), so it is not used for Kotak: Kotak counts only once both 30 Nov balances are entered.
 function mainStartSet(){ return startBalanceSet() && savingsSet(); }
@@ -799,33 +883,89 @@ function netSinceStart(pot){
 // You type what each bank app shows right now; the app works out where it stood on 30 Nov from what it has recorded,
 // so Balance shows exactly that today and moves with every entry after.
 function openStartBalance(){
+  if(!userBanks().set){ openBanks(true); return; }                 // pick your banks first
+  const sv = savingsBank(), ml = mainLabel();
   const both = mainStartSet();
   const kNow = both ? Math.round((mainStart() + netSinceStart("main")) * 100) / 100 : "";
   const uNow = savingsSet() ? Math.round((savingsStart() + netSinceStart("savings")) * 100) / 100 : "";
   const waiting = inboxItems().length + tx.filter(t => t.needs_review && txDate(t) >= ASK_FROM).length;   // bank SMS + statement entries not yet approved
   openSheet(`
     <div class="sheet-h"><h2>Your bank balances</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open each bank app and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>Kotak and cash</b> only. <b>Union</b> is your emergency savings, shown on its own and never added to Balance. If the app doesn't match, it shows what's missing.</div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open ${userBanks().main.length > 1 || sv ? "each bank app" : "your bank app"} and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>${esc(ml)} and cash</b>${sv ? ` only. <b>${esc(sv)}</b> is your emergency savings, shown on its own and never added to Balance` : ""}. If the app doesn't match, it shows what's missing.
+      <div style="margin-top:6px">Your banks: <b>${esc(ml)}</b>${sv ? ` · savings <b>${esc(sv)}</b>` : ""} · <button class="link" onclick="openBanks()">Change</button></div></div>
     ${waiting ? `<div class="demo-bar" style="margin:0 0 12px">${waiting} payment${waiting > 1 ? "s are" : " is"} waiting for review on Home. Approve or delete ${waiting > 1 ? "them" : "it"} first, then enter your balances.</div>` : ""}
-    <label class="field"><span>Kotak + cash now (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${esc(kNow)}" placeholder="e.g. 25000"></label>
-    <label class="field"><span>Union (emergency savings) now (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${esc(uNow)}" placeholder="e.g. 10000"></label>
+    <label class="field"><span>${esc(ml)} + cash now (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${esc(kNow)}" placeholder="e.g. 25000"></label>
+    ${sv ? `<label class="field"><span>${esc(sv)} (emergency savings) now (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${esc(uNow)}" placeholder="e.g. 10000"></label>` : ""}
     <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
 }
-// what Balance and the Union line show today
+// ---------- your banks: which accounts make up Balance, and an optional savings account kept apart ----------
+let bankForm = null;
+function openBanks(first){
+  const ub = userBanks();
+  bankForm = { main: ub.set ? [...ub.main] : [], savings: ub.savings, first: !!first, other: "" };
+  openSheet(`
+    <div class="sheet-h"><h2>Your banks</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:6px">Pick the banks you spend from. Together with cash they make your <b>Balance</b> on Home.</div>
+    <div class="cats" id="bkMain"></div>
+    <div class="row2" style="margin-top:8px"><input class="input" id="bkOther" placeholder="Another bank (type its name)" autocomplete="off"><button class="btn btn-soft btn-sm" onclick="addOtherBank()">Add</button></div>
+    <div class="section-t">Savings kept apart (optional)</div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:6px">An emergency savings account you don't spend from. It shows on its own line and is never added to Balance.</div>
+    <div class="cats" id="bkSav"></div>
+    <button class="btn btn-primary" id="bkSave" style="width:100%;margin-top:14px" onclick="saveBanks()">${first ? "Next: today's balance" : "Save"}</button>`);
+  paintBanks();
+}
+function bankChoices(){
+  const names = BANKS.map(b => b[0]);
+  return [...new Set([...bankForm.main, ...(bankForm.savings ? [bankForm.savings] : []), ...names])];
+}
+function paintBanks(){
+  const f = bankForm, list = bankChoices();
+  $("bkMain").innerHTML = list.filter(n => n !== f.savings).map(n => `<button class="cat ${f.main.includes(n) ? "on" : ""}" onclick='toggleMainBank(${esc(JSON.stringify(n))})'>${esc(n)}</button>`).join("");
+  $("bkSav").innerHTML = `<button class="cat ${!f.savings ? "on" : ""}" onclick="bankForm.savings='';paintBanks()">None</button>`
+    + list.filter(n => !f.main.includes(n)).map(n => `<button class="cat ${f.savings === n ? "on" : ""}" onclick='bankForm.savings=${esc(JSON.stringify(n))};paintBanks()'>${esc(n)}</button>`).join("");
+}
+function toggleMainBank(n){ const f = bankForm; f.main = f.main.includes(n) ? f.main.filter(x => x !== n) : [...f.main, n]; paintBanks(); }
+function addOtherBank(){
+  const el = $("bkOther"), name = String(el.value || "").replace(/\s+/g, " ").trim().slice(0, 30);
+  if(!name){ el.focus(); return; }
+  if(/·/.test(name)){ toast("Use letters only"); return; }
+  const known = BANKS.find(b => b[0].toLowerCase() === name.toLowerCase() || b[1].test(name));
+  const n = known ? known[0] : name;
+  if(!bankForm.main.includes(n) && bankForm.savings !== n) bankForm.main.push(n);
+  el.value = ""; paintBanks();
+}
+async function saveBanks(){
+  const f = bankForm, btn = $("bkSave"); if(!f || !btn || btn.disabled) return;
+  if(!f.main.length){ toast("Pick at least one bank you spend from"); return; }
+  const before = userBanks(), banks = { main: f.main, savings: f.savings || "" };
+  btn.disabled = true;
+  try{
+    const { data, error } = await sb.auth.updateUser({ data: { banks } });
+    if(error){ toast("Couldn't save: " + error.message); return; }
+    if(data && data.user) currentUser = data.user;
+    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), banks };
+    // a new or changed savings account needs today's balance before Balance can be shown right
+    const needBal = f.first || !mainStartSet() || (banks.savings && banks.savings !== before.savings);
+    renderAll();
+    if(needBal) openStartBalance(); else { closeSheet(); toast("Banks saved"); }
+  } finally { if(btn.isConnected) btn.disabled = false; }
+}
+// what Balance and the savings line show today
 function appNow(pot){ return Math.round(((pot === "savings" ? savingsStart() : mainStart()) + netSinceStart(pot)) * 100) / 100; }
 let bankCheck = null;
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
   const read = id => { const raw = String($(id).value || "").replace(/[,\s₹]/g, ""); return raw === "" ? NaN : Number(raw); };
-  const kNow = read("sbAmt"), uNow = read("svAmt");
-  if(!Number.isFinite(kNow)){ toast("Enter what Kotak shows now, like 25000"); $("sbAmt").focus(); return; }
-  if(!Number.isFinite(uNow)){ toast("Enter what Union shows now (0 if it's empty)"); $("svAmt").focus(); return; }
+  const sv = savingsBank();
+  const kNow = read("sbAmt"), uNow = sv ? read("svAmt") : 0;
+  if(!Number.isFinite(kNow)){ toast(`Enter what ${mainLabel()} shows now, like 25000`); $("sbAmt").focus(); return; }
+  if(!Number.isFinite(uNow)){ toast(`Enter what ${sv} shows now (0 if it's empty)`); $("svAmt").focus(); return; }
   const r2 = n => Math.round(n * 100) / 100;
   // balances already set: compare with the bank first. A gap is almost always a payment with no bank SMS
   if(mainStartSet()){
-    const gaps = [["main", "Kotak", r2(kNow), appNow("main")], ["savings", SAVINGS_BANK, r2(uNow), appNow("savings")]]
-      .map(([pot, bank, bankAmt, app]) => ({ pot, bank, bankAmt, app, gap: r2(bankAmt - app) }));
-    if(gaps.every(g => Math.abs(g.gap) < 1)){ closeSheet(); toast("✓ Both match your bank"); return; }
+    const gaps = [["main", mainLabel(), mainTag(), r2(kNow), appNow("main")], ...(sv ? [["savings", sv, sv, r2(uNow), appNow("savings")]] : [])]
+      .map(([pot, bank, tag, bankAmt, app]) => ({ pot, bank, tag, bankAmt, app, gap: r2(bankAmt - app) }));
+    if(gaps.every(g => Math.abs(g.gap) < 1)){ closeSheet(); toast(gaps.length > 1 ? "✓ Both match your bank" : "✓ Matches your bank"); return; }
     bankCheck = { kNow: r2(kNow), uNow: r2(uNow), gaps };
     showBankGaps(); return;
   }
@@ -837,12 +977,14 @@ async function rebaseBalances(kNow, uNow, btn){
   try{
     const r2 = n => Math.round(n * 100) / 100, at = new Date().toISOString();
     const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: kNow, set_at: at };
-    const savings = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: SAVINGS_BANK, now: uNow, set_at: at };
+    const sv = savingsBank();
+    const save = { start_balance: value };
+    if(sv) save.savings_balance = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: sv, now: uNow, set_at: at };
     // kept with your login, so the phone and the laptop show the same balances
-    const { data, error } = await sb.auth.updateUser({ data: { start_balance: value, savings_balance: savings } });
+    const { data, error } = await sb.auth.updateUser({ data: save });
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data.user) currentUser = data.user;
-    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), start_balance: value, savings_balance: savings };
+    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), ...save };
     month = { y: new Date().getFullYear(), m: new Date().getMonth() };
     closeSheet(); renderAll(); toast("Balances saved");
   } finally { if(btn && btn.isConnected) btn.disabled = false; }
@@ -871,7 +1013,7 @@ async function addMissedGaps(){
     const at = new Date().toISOString();
     for(const g of c.gaps.filter(g => Math.abs(g.gap) >= 1)){
       const row = { user_id: currentUser.id, type: g.gap < 0 ? "Expense" : "Income", cat: "Other", amt: Math.abs(g.gap),
-                    note: (g.gap < 0 ? "Missed payment (no SMS)" : "Missed money in (no SMS)") + " · " + g.bank, created_at: at };
+                    note: [g.gap < 0 ? "Missed payment (no SMS)" : "Missed money in (no SMS)", g.tag].filter(Boolean).join(" · "), created_at: at };
       const { data, error } = await writeTx("insert", row);
       if(error){ toast("Couldn't save: " + error.message); renderAll(); return; }
       if(data && data[0]) tx.push(data[0]);
@@ -880,6 +1022,153 @@ async function addMissedGaps(){
     closeSheet(); renderAll(); toast("Added: Balance now matches your bank");
   } finally { if(btn.isConnected) btn.disabled = false; }
 }
+// ---------- app lock: a PIN (and Face ID / Touch ID where the phone has it) before the app shows anything ----------
+// Kept on this phone only, per login: the PIN is never stored, only a slow salted hash of it (PBKDF2, 200 000 rounds),
+// and Face ID is a passkey made for this site on this phone. It stops someone holding your unlocked phone; your data
+// itself is protected by your login. Asked when the app opens and when you come back after LOCK_AFTER away.
+const LOCK_AFTER = 60e3;
+let locked = false, lockPin = "", lockMode = "", lockSetup = null, hiddenAt = 0;
+const b64u = { enc: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+               dec: s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
+function lockKey(){ return "nf_lock_" + (currentUser ? currentUser.id : ""); }
+function lockCfg(){ try{ const c = JSON.parse(localStorage.getItem(lockKey()) || "null"); return c && c.hash ? c : null; }catch(e){ return null; } }
+function saveLockCfg(c){ try{ c ? localStorage.setItem(lockKey(), JSON.stringify(c)) : localStorage.removeItem(lockKey()); return true; }catch(e){ return false; } }
+async function pinHash(pin, salt, iter){
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return b64u.enc(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64u.dec(salt), iterations: iter }, k, 256));
+}
+function canBio(){ return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); }
+async function bioAvailable(){ try{ return canBio() && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }catch(e){ return false; } }
+// wrong PINs: 5 free tries, then a wait that doubles (30 s, 1 min, 2 min … up to 1 hour)
+function lockWaitLeft(){ const c = lockCfg(); return c && c.until ? Math.max(0, c.until - Date.now()) : 0; }
+
+function showLock(){
+  const c = lockCfg(); if(!c || !currentUser) return;
+  locked = true; lockPin = ""; lockMode = "unlock";
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  paintLock();
+  $("lockScreen").classList.remove("hidden");
+}
+function hideLock(){ if(lockMode !== "unlock") onUnlock = []; locked = false; lockPin = ""; lockMode = ""; lockSetup = null; $("lockScreen").classList.add("hidden"); $("lockScreen").innerHTML = ""; }
+function paintLock(msg, err){
+  const c = lockCfg(), setup = lockMode === "set" || lockMode === "confirm";
+  const wait = setup ? 0 : lockWaitLeft();
+  const title = lockMode === "set" ? "Choose a 4-digit PIN" : lockMode === "confirm" ? "Type the PIN again" : "Enter your PIN";
+  const sub = msg || (wait ? `Too many wrong PINs. Try again in ${Math.ceil(wait / 1000)} s.` : setup ? "You'll type it to open the app on this phone." : esc(currentUser && currentUser.email || ""));
+  const keys = [1,2,3,4,5,6,7,8,9].map(n => `<button onclick="pinKey('${n}')" ${wait ? "disabled" : ""}>${n}</button>`).join("");
+  $("lockScreen").innerHTML = `
+    <div class="logo">₹</div>
+    <h2>${title}</h2>
+    <div class="sub ${err || wait ? "err" : ""}">${sub}</div>
+    <div class="pin-dots">${[0,1,2,3].map(i => `<i class="${i < lockPin.length ? "on" : ""}"></i>`).join("")}</div>
+    <div class="pin-pad">${keys}
+      ${!setup && c && c.cred ? `<button class="ghost" onclick="bioUnlock()" aria-label="Use Face ID">Face ID</button>` : `<span></span>`}
+      <button onclick="pinKey('0')" ${wait ? "disabled" : ""}>0</button>
+      <button class="ghost" onclick="pinBack()" aria-label="Delete">⌫</button></div>
+    <div class="foot">${setup
+      ? `<button class="link" onclick="hideLock();renderAll()">Cancel</button>`
+      : `<button class="link" onclick="forgotPin()">Forgot PIN? Log out</button>`}</div>`;
+  if(wait) setTimeout(() => { if(locked && lockMode === "unlock") paintLock(); }, Math.min(wait, 1000));
+}
+function pinBack(){ lockPin = lockPin.slice(0, -1); paintLock(); }
+async function pinKey(d){
+  if(lockPin.length >= 4 || (lockMode === "unlock" && lockWaitLeft())) return;
+  lockPin += d; paintLock();
+  if(lockPin.length < 4) return;
+  const pin = lockPin;
+  if(lockMode === "set"){ lockSetup = { pin }; lockMode = "confirm"; lockPin = ""; setTimeout(() => paintLock(), 150); return; }
+  if(lockMode === "confirm"){
+    if(pin !== lockSetup.pin){ lockMode = "set"; lockPin = ""; lockSetup = null; paintLock("Those PINs didn't match. Choose one again.", true); return; }
+    await finishLockSetup(pin); return;
+  }
+  const c = lockCfg(); if(!c){ hideLock(); return; }
+  if(await pinHash(pin, c.salt, c.iter) === c.hash){
+    delete c.fails; delete c.until; saveLockCfg(c); hideLock(); afterUnlock(); return;
+  }
+  c.fails = (c.fails || 0) + 1;
+  if(c.fails >= 5) c.until = Date.now() + Math.min(3600e3, 30e3 * 2 ** (c.fails - 5));
+  saveLockCfg(c); lockPin = "";
+  if(navigator.vibrate) navigator.vibrate(120);
+  paintLock(c.until && c.until > Date.now() ? "" : `Wrong PIN. ${Math.max(0, 5 - c.fails)} tr${5 - c.fails === 1 ? "y" : "ies"} left before a wait.`, true);
+}
+async function bioUnlock(){
+  const c = lockCfg(); if(!c || !c.cred) return;
+  try{
+    const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname,
+      allowCredentials: [{ type: "public-key", id: b64u.dec(c.cred), transports: ["internal"] }], userVerification: "required", timeout: 60000 } });
+    const flags = a && a.response && new Uint8Array(a.response.authenticatorData)[32];
+    if(!a || !(flags & 4)){ paintLock("Face ID didn't confirm it was you. Use your PIN.", true); return; }   // 4 = the phone checked your face / fingerprint
+    const cc = lockCfg(); if(cc){ delete cc.fails; delete cc.until; saveLockCfg(cc); }
+    hideLock(); afterUnlock();
+  }catch(e){ paintLock(e && e.name === "NotAllowedError" ? "Face ID was cancelled. Use your PIN or try again." : "Face ID isn't available now. Use your PIN.", true); }
+}
+async function forgotPin(){
+  if(!confirmTwice("forgotPin", "Tap again to log out. Log back in with your email and password, then set a new PIN.")) return;
+  saveLockCfg(null); hideLock(); await logout();
+}
+let confirmAt = {};
+function confirmTwice(k, text){ if(Date.now() - (confirmAt[k] || 0) < 4000){ confirmAt[k] = 0; return true; } confirmAt[k] = Date.now(); toast(text); return false; }
+let onUnlock = [];
+function runWhenUnlocked(f){ if(locked) onUnlock.push(f); else f(); }
+function afterUnlock(){ if(currentUser) renderAll(); const f = onUnlock; onUnlock = []; f.forEach(x => x()); if(typeof checkPendingPay === "function") checkPendingPay(); }
+
+// settings
+async function openLockSettings(){
+  const c = lockCfg(), bio = await bioAvailable();
+  openSheet(`
+    <div class="sheet-h"><h2>App lock</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Asks for a PIN${bio ? " or Face ID" : ""} when the app opens, and when you come back after a minute away. It's kept on this phone only: set it again on another phone.</div>
+    ${c ? `
+      <div class="list" style="margin:0 0 12px">
+        <div class="li"><span class="ico">🔒</span><span class="t"><b>On</b><small>PIN${c.cred ? " and Face ID" : ""}</small></span></div>
+        ${bio && !c.cred ? `<button class="li" onclick="addBio()"><span class="ico">🙂</span><span class="t"><b>Turn on Face ID</b><small>Unlock with your face; the PIN still works</small></span><span class="chev">›</span></button>` : ""}
+        ${c.cred ? `<button class="li" onclick="removeBio()"><span class="ico">🙂</span><span class="t"><b>Turn off Face ID</b><small>Use the PIN only</small></span><span class="chev">›</span></button>` : ""}
+        <button class="li" onclick="closeSheet();startLockSetup()"><span class="ico">🔢</span><span class="t"><b>Change PIN</b></span><span class="chev">›</span></button>
+      </div>
+      <button class="btn btn-danger" style="width:100%" onclick="armThen(this, turnLockOff)">Turn off app lock</button>`
+    : `<button class="btn btn-primary" style="width:100%" onclick="closeSheet();startLockSetup()">Turn on app lock</button>`}`);
+}
+function startLockSetup(){
+  if(!(window.crypto && crypto.subtle)){ toast("This browser can't keep a PIN safely. Open the app from your home screen."); return; }
+  locked = false; lockMode = "set"; lockPin = ""; lockSetup = null;
+  paintLock(); $("lockScreen").classList.remove("hidden");
+}
+async function finishLockSetup(pin){
+  const old = lockCfg(), salt = b64u.enc(crypto.getRandomValues(new Uint8Array(16))), iter = 200000;
+  const c = { v: 1, salt, iter, hash: await pinHash(pin, salt, iter), cred: old && old.cred || "" };
+  if(!saveLockCfg(c)){ hideLock(); toast("Couldn't save the PIN on this phone (private browsing?)"); return; }
+  hideLock(); renderAll();
+  toast(old ? "PIN changed" : "App lock is on");
+  if(!c.cred && await bioAvailable()) openLockSettings();      // offer Face ID next
+}
+async function addBio(){
+  const c = lockCfg(); if(!c) return;
+  try{
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "Finance Calculator", id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: (currentUser.email || "you") + " · app lock", displayName: "Finance Calculator app lock" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+      timeout: 60000, attestation: "none" } });
+    if(!cred) return;
+    c.cred = b64u.enc(cred.rawId); saveLockCfg(c);
+    toast("Face ID is on"); openLockSettings();
+  }catch(e){ toast(e && e.name === "NotAllowedError" ? "Face ID wasn't turned on" : "Face ID isn't available here"); }
+}
+function removeBio(){ const c = lockCfg(); if(!c) return; c.cred = ""; saveLockCfg(c); toast("Face ID is off"); openLockSettings(); }
+function turnLockOff(){ saveLockCfg(null); closeSheet(); renderAll(); toast("App lock is off"); }
+
+// leaving the app covers it at once (so the app switcher shows no amounts); back within a minute: no PIN needed
+document.addEventListener("visibilitychange", () => {
+  if(!currentUser || !lockCfg() || lockMode === "set" || lockMode === "confirm") return;
+  if(document.visibilityState === "hidden"){
+    if(!locked){ hiddenAt = Date.now(); lockMode = "cover"; $("lockScreen").innerHTML = `<div class="logo">₹</div>`; $("lockScreen").classList.remove("hidden"); }
+  } else if(lockMode === "cover"){
+    if(Date.now() - hiddenAt > LOCK_AFTER) showLock(); else hideLock();
+  }
+});
+
 // ---------- privacy: balances stay hidden when the app opens, so someone beside you can't read them ----------
 function hideOnOpen(){ try{ return localStorage.getItem("nf_hide_balance") !== "0"; }catch(e){ return true; } }
 let amountsHidden = hideOnOpen();
@@ -896,20 +1185,22 @@ function toggleHideOnOpen(){
 document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "hidden" && hideOnOpen() && !amountsHidden){ amountsHidden = true; if(view === "home") renderView("home"); }
 });
-// Union (emergency savings): one small line under Balance, never added to it
+// the savings account (emergency savings): one small line under Balance, never added to it; none chosen: no line
 function savingsLineHtml(){
+  const sv = savingsBank();
+  if(!sv) return "";
   const c = carryBefore(month.y, month.m, "savings");
   if(c.old) return "";
-  if(!savingsSet()) return `<div class="mini-acct"><span>🛟 Union savings</span><span>not entered · <button class="link" onclick="openStartBalance()">Enter</button></span></div>`;
+  if(!savingsSet()) return `<div class="mini-acct"><span>🛟 ${esc(sv)} savings</span><span>not entered · <button class="link" onclick="openStartBalance()">Enter</button></span></div>`;
   let net = 0;
   tx.forEach(t => { if(t.needs_review || !inSavings(t) || !inMonth(t, month.y, month.m)) return; net += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); });
   const bal = Math.round((c.sum + net) * 100) / 100;
-  return `<div class="mini-acct"><span>🛟 Union savings</span><b class="${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</b></div>`;
+  return `<div class="mini-acct"><span>🛟 ${esc(sv)} savings</span><b class="${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</b></div>`;
 }
 function renderHome(){
-  const { inc, out } = monthTotals(month.y, month.m, "main");         // Balance is Kotak and cash: Union is left out
+  const { inc, out } = monthTotals(month.y, month.m, "main");         // Balance is your main banks and cash: savings is left out
   const carry = carryBefore(month.y, month.m, "main");
-  const moved = carry.old ? 0 : monthMoved(month.y, month.m, "main");  // to / from Union and your other own accounts
+  const moved = carry.old ? 0 : monthMoved(month.y, month.m, "main");  // to / from savings and your other own accounts
   const bal = Math.round((carry.sum + inc - out + moved) * 100) / 100; // closing balance of the month on screen
   const todayKey = ymd(new Date());
   const spentToday = tx.filter(t => t.type !== "Income" && counted(t) && !inSavings(t) && ymd(txDate(t)) === todayKey).reduce((s,t) => s + Number(t.amt), 0);
@@ -927,6 +1218,7 @@ function renderHome(){
       <button class="scanpay" onclick="openScanPay()"><span class="em">📷</span><span class="tx-main"><b>Scan &amp; Pay</b><small>Scan a UPI QR</small></span></button>
       <button class="scanpay" onclick="openSendMoney()"><span class="em">💸</span><span class="tx-main"><b>Send money</b><small>To a UPI ID or number</small></span></button>
     </div>
+    ${userBanks().set ? "" : `<div class="card" style="display:flex;gap:12px;align-items:center"><span style="font-size:26px">🏦</span><div style="flex:1"><b>Welcome! Which banks do you use?</b><div class="muted" style="font-size:13px">Pick your banks, then type today's balance from your bank app.</div></div><button class="btn btn-primary btn-sm" onclick="openBanks(true)">Set up</button></div>`}
     ${reviewCardHtml()}
     ${statementReviewHtml()}
     <div class="home-grid">
@@ -940,12 +1232,12 @@ function renderHome(){
             ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
               ? (mainStartSet()
                 ? `<div class="carry">Bank balance on 30 Nov: <b class="${mainStart() < 0 ? "neg" : ""}">${secret(moneySigned(mainStart()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">Enter your Kotak balance</button></div>`)
+                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">${userBanks().set ? "Enter your " + esc(mainLabel()) + " balance" : "Set up your banks"}</button></div>`)
               : `<div class="carry">Not your bank balance</div>`)
             : carry.first
             ? (mainStartSet()
               ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">Enter your Kotak balance</button></div>`)
+              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">${userBanks().set ? "Enter your " + esc(mainLabel()) + " balance" : "Set up your banks"}</button></div>`)
             : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${secret(money(inc))}</b></div>
@@ -985,7 +1277,7 @@ function renderHome(){
 }
 function donutHtml(){
   const by = {};
-  tx.forEach(t => { if(t.type === "Income" || !counted(t) || inSavings(t) || !inMonth(t, month.y, month.m)) return; by[t.cat] = (by[t.cat] || 0) + Number(t.amt); });   // Kotak and cash only, like Balance
+  tx.forEach(t => { if(t.type === "Income" || !counted(t) || inSavings(t) || !inMonth(t, month.y, month.m)) return; by[t.cat] = (by[t.cat] || 0) + Number(t.amt); });   // main banks and cash only, like Balance
   let rows = Object.entries(by).sort((a,b) => b[1] - a[1]);
   const total = rows.reduce((s,r) => s + r[1], 0);
   if(!total) return emptyHtml("🍩", "No spending in " + monthName(month.y, month.m) + " yet.");
@@ -1118,7 +1410,7 @@ function paintSortOther(onlyTop){
 function sortOtherGroupHtml(g, sug){
   const st = sortOther, k = esc(JSON.stringify(g.key)), isIn = g.type === "Income";
   const pick = sortOtherPick(g, sug), saving = st.busy.has(g.key), off = saving || st.all;
-  const list = (isIn ? IN_CATS : OUT_CATS).filter(c => c[0] !== "Other");
+  const list = (isIn ? IN_CATS : OUT_CATS).filter(c => c[0] !== "Other" && c[0] !== BORROW_CAT);   // Borrowed needs a person: use ＋
   const items = g.items.slice().sort((a, b) => txDate(b) - txDate(a)), cnt = items.length, alt = g.names.size - 1;
   const date = t => txDate(t).toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" });
   return `<div class="so-g">
@@ -1233,9 +1525,38 @@ function barsHtml(){
 function emptyHtml(e, text){ return `<div class="empty"><div class="e">${e}</div>${esc(text)}</div>`; }
 // mode: "time" inside day groups (Activity), "day" for Recent (Today / Yesterday / 21 Nov), "date" for loan history
 // which bank a transaction came from, read from its note ("… · Kotak", "… · Union"), shown as a small coloured badge
+// The first six keep their order: an older note's bank is read exactly as before. "Bank of India" is last, because
+// "Union Bank of India", "State Bank of India" and "Central Bank of India" all contain it.
 const BANKS = [["Kotak", /\bkotak\b/i, "#ED1C24"], ["Union", /\bunion\b/i, "#3B82F6"], ["SBI", /\b(sbi|state bank)\b/i, "#22A7F0"],
-  ["HDFC", /\bhdfc\b/i, "#6366F1"], ["ICICI", /\bicici\b/i, "#F59E0B"], ["Axis", /\baxis\b/i, "#A855F7"]];
-const IFSC_BANKS = { KKBK: "Kotak", UBIN: "Union", SBIN: "SBI", HDFC: "HDFC", ICIC: "ICICI", UTIB: "Axis" };
+  ["HDFC", /\bhdfc\b/i, "#6366F1"], ["ICICI", /\bicici\b/i, "#F59E0B"], ["Axis", /\baxis\b/i, "#A855F7"],
+  ["Bank of Baroda", /\b(bob|bank of baroda)\b/i, "#F26522"], ["PNB", /\b(pnb|punjab national)\b/i, "#A2195B"],
+  ["Canara", /\bcanara\b/i, "#0072BC"], ["IDFC First", /\bidfc\b/i, "#9C1D27"], ["IDBI", /\bidbi\b/i, "#00836C"],
+  ["IndusInd", /\bindusind\b/i, "#8B1D41"], ["Yes Bank", /\byes bank\b/i, "#0060AA"], ["Federal", /\bfederal bank\b/i, "#E8A317"],
+  ["AU Bank", /\bau (small finance )?bank\b/i, "#EC6608"], ["Bandhan", /\bbandhan\b/i, "#D2232A"], ["RBL", /\brbl\b/i, "#21409A"],
+  ["IOB", /\b(iob|indian overseas)\b/i, "#1A5DAB"], ["Indian Bank", /\bindian bank\b/i, "#F7A600"], ["UCO", /\buco bank\b/i, "#005BAA"],
+  ["Central Bank", /\bcentral bank\b/i, "#D71920"], ["Karnataka Bank", /\bkarnataka bank\b/i, "#7A1F5C"],
+  ["KVB", /\b(kvb|karur vysya)\b/i, "#00A651"], ["South Indian Bank", /\bsouth indian bank\b/i, "#C8102E"],
+  ["Equitas", /\bequitas\b/i, "#F58220"], ["Ujjivan", /\bujjivan\b/i, "#5C2D91"],
+  ["Telangana Grameena", /\btelangana grameena\b/i, "#2E7D32"], ["APGVB", /\b(apgvb|andhra pradesh grameena)\b/i, "#00897B"],
+  ["Airtel Payments", /\bairtel payments\b/i, "#E40000"], ["Paytm Payments", /\bpaytm payments\b/i, "#00B9F1"],
+  ["Bank of India", /\b(boi|bank of india)\b/i, "#F47920"]];
+const IFSC_BANKS = { KKBK: "Kotak", UBIN: "Union", SBIN: "SBI", HDFC: "HDFC", ICIC: "ICICI", UTIB: "Axis", BARB: "Bank of Baroda",
+  PUNB: "PNB", CNRB: "Canara", IDFB: "IDFC First", IBKL: "IDBI", INDB: "IndusInd", YESB: "Yes Bank", FDRL: "Federal", AUBL: "AU Bank",
+  BDBL: "Bandhan", RATN: "RBL", IOBA: "IOB", IDIB: "Indian Bank", UCBA: "UCO", CBIN: "Central Bank", KARB: "Karnataka Bank",
+  KVBL: "KVB", SIBL: "South Indian Bank", ESFB: "Equitas", UJVN: "Ujjivan", TGMB: "Telangana Grameena", APGV: "APGVB",
+  AIRP: "Airtel Payments", PYTM: "Paytm Payments", BKID: "Bank of India" };
+// a bank you typed yourself that isn't listed above: read from notes by its name, with a grey badge
+function addBankName(name){
+  name = String(name || "").trim();
+  if(!name || BANKS.some(b => b[0].toLowerCase() === name.toLowerCase())) return;
+  BANKS.splice(BANKS.length - 1, 0, [name, new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i"), "#64748B"]);
+}
+// "Lunch · Kotak" → "Lunch": drops the bank a note ends with
+function stripBankTag(note){
+  const parts = String(note || "").split(" · ");
+  if(parts.length > 1 && BANKS.some(([n]) => n.toLowerCase() === parts[parts.length - 1].trim().toLowerCase())) parts.pop();
+  return parts.join(" · ").trim();
+}
 function statementBank(lines){
   const text = lines.join(" \n ");
   const ifsc = text.match(/IFSC\s*(?:Code)?\s*[:\-]?\s*([A-Z]{4})0[A-Z0-9]{6}/i);
@@ -1346,7 +1667,8 @@ function openTx(id, preset){
   preset = preset || {};
   txForm = { id: t ? t.id : null, type: t ? t.type : (preset.type || "Expense"), cat: t ? t.cat : (preset.cat || ""),
              client: t ? (t.client_id || "") : (preset.client || ""), pay: t ? (t.payment_type || "Full") : "Full",
-             origDate: t ? ymd(txDate(t)) : null, acct: t ? (inSavings(t) ? "savings" : "main") : (preset.acct || "main") };
+             origDate: t ? ymd(txDate(t)) : null, acct: t ? (inSavings(t) ? "savings" : "main") : (preset.acct || "main"),
+             lender: t && t.type === "Income" && t.debt_id ? t.debt_id : "", lenderName: "" };
   const dateVal = t ? ymd(txDate(t)) : ymd(new Date());
   openSheet(`
     <div class="sheet-h"><h2>${t ? "Edit transaction" : "Add transaction"}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
@@ -1357,7 +1679,7 @@ function openTx(id, preset){
     <div id="txIncome"></div>
     <label class="field"><span>Note (optional)</span><input class="input" id="txNote" placeholder="What was it for?" value="${t && t.note !== "No description" ? esc(t.note) : ""}"></label>
     <label class="field"><span>Date</span><input class="input" id="txDate" type="date" value="${dateVal}" max="${ymd(new Date())}"></label>
-    <div class="field"><span>Account</span><div class="seg" id="txAcct"></div></div>
+    ${savingsBank() || (t && inSavings(t)) ? `<div class="field"><span>Account</span><div class="seg" id="txAcct"></div></div>` : ""}
     <div class="sheet-actions">
       <button class="btn btn-primary" id="txSave" onclick="saveTx()">${t ? "Save changes" : "Add"}</button>
       ${t ? `<button class="btn btn-danger" onclick="armThen(this, () => deleteTx('${esc(t.id)}'))">Delete transaction</button>` : ""}
@@ -1369,15 +1691,16 @@ function paintTxForm(){
   const f = txForm;
   $("txSeg").innerHTML = `<button class="${f.type === "Expense" ? "on out" : ""}" onclick="setTxType('Expense')">Money out</button><button class="${f.type === "Income" ? "on in" : ""}" onclick="setTxType('Income')">Money in</button>`;
   const list = f.type === "Income" ? IN_CATS : OUT_CATS;
-  $("txAcct").innerHTML = `<button class="${f.acct !== "savings" ? "on" : ""}" onclick="txForm.acct='main';paintTxForm()">Kotak / cash</button><button class="${f.acct === "savings" ? "on" : ""}" onclick="txForm.acct='savings';paintTxForm()">Union savings</button>`;
+  if($("txAcct")) $("txAcct").innerHTML = `<button class="${f.acct !== "savings" ? "on" : ""}" onclick="txForm.acct='main';paintTxForm()">${esc(mainLabel())} / cash</button><button class="${f.acct === "savings" ? "on" : ""}" onclick="txForm.acct='savings';paintTxForm()">${esc(savingsBank())} savings</button>`;
   $("txCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${f.cat === n ? "on" : ""}" onclick="txForm.cat=${esc(JSON.stringify(n))};paintTxForm()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
-  $("txIncome").innerHTML = f.type !== "Income" ? "" : `
+  $("txIncome").innerHTML = f.type !== "Income" ? "" : f.cat === BORROW_CAT ? borrowPickHtml(f, "tx", "pickTxLender") : `
     <div class="row2">
       <label class="field"><span>Client</span><select class="input" id="txClient" onchange="txForm.client=this.value">
         <option value="">No client</option>${clients.map(c => `<option value="${esc(c.id)}" ${f.client === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <label class="field"><span>Payment</span><select class="input" id="txPay" onchange="txForm.pay=this.value">${PAY_TYPES.map(p => `<option ${f.pay === p ? "selected" : ""}>${p}</option>`).join("")}</select></label>
     </div>`;
 }
+function pickTxLender(id){ const v = $("txLender"); if(v) txForm.lenderName = v.value; txForm.lender = id; paintTxForm(); if(id === "new" && $("txLender")) $("txLender").focus(); }
 function setTxType(type){
   txForm.type = type;
   const list = type === "Income" ? IN_CATS : OUT_CATS;
@@ -1390,14 +1713,17 @@ async function saveTx(){
   if(!amt || amt <= 0){ toast("Enter an amount"); $("txAmt").focus(); return; }
   if(!f.cat){ toast("Pick a category"); return; }
   const dv = $("txDate").value || ymd(new Date());
-  const isInc = f.type === "Income";
-  // the account is kept in the note, the way SMS and imports save it ("… · Union"): Union never counts in Balance
-  let note = $("txNote").value.trim() || "No description";
-  const wasU = bankOf(note) === SAVINGS_BANK;
-  if(f.acct === "savings" && !wasU) note = note.replace(/ · (Kotak|SBI|HDFC|ICICI|Axis)$/i, "") + " · " + SAVINGS_BANK;
-  if(f.acct !== "savings" && wasU) note = note.replace(/\s*·\s*Union\s*$/i, "").trim() || "No description";
+  const isInc = f.type === "Income", borrow = isInc && f.cat === BORROW_CAT;
+  const bt = borrow ? borrowTarget(f, "tx") : null;
+  if(bt && bt.error){ paintTxForm(); return; }
+  const lenderName = bt ? (bt.loan ? bt.loan.name : bt.name) : "";
+  // the account is kept in the note, the way SMS and imports save it ("… · Union"): savings never counts in Balance
+  let note = $("txNote").value.trim() || (borrow ? "Borrowed from " + lenderName : "No description");
+  const sv = savingsBank(), wasU = !!sv && bankOf(note) === sv;
+  if(sv && f.acct === "savings" && !wasU) note = stripBankTag(note) + " · " + sv;
+  if(f.acct !== "savings" && wasU) note = stripBankTag(note) || "No description";
   const row = { type: f.type, cat: f.cat, note, amt,
-                client_id: isInc ? (f.client || null) : null, payment_type: isInc ? f.pay : null };
+                client_id: isInc && !borrow ? (f.client || null) : null, payment_type: isInc && !borrow ? f.pay : null };
   if(!f.id || dv !== f.origDate){
     const [y, m, d] = dv.split("-").map(Number);
     row.created_at = (dv === ymd(new Date()) ? new Date() : new Date(y, m - 1, d, 12, 0, 0)).toISOString();
@@ -1405,10 +1731,18 @@ async function saveTx(){
   const btn = $("txSave"); f.saving = true; if(btn) btn.disabled = true;
   try{
     const old = f.id ? tx.find(x => x.id === f.id) : null, oldAmt = old ? Number(old.amt) : 0;
+    const oldBorrow = old && old.type === "Income" && old.debt_id ? old.debt_id : null;   // what this entry had borrowed into
+    let lender = bt && bt.loan || null, made = null;
+    if(borrow && !lender){                                 // someone new: their loan starts at this amount
+      const r = await createBorrowLoan(bt.name, amt);
+      if(r.error){ toast("Couldn't add the loan: " + r.error.message); return; }
+      lender = made = r.loan;
+    }
+    if(hasDebtLink){ if(borrow) row.debt_id = lender.id; else if(oldBorrow) row.debt_id = null; }
     let res;
     if(f.id) res = await writeTx("update", row, f.id);
     else res = await writeTx("insert", { ...row, user_id: currentUser.id });
-    if(res.error){ toast("Couldn't save: " + res.error.message); return; }
+    if(res.error){ if(made) await dropLoan(made.id); toast("Couldn't save: " + res.error.message); return; }
     if(f.id && !(res.data && res.data[0])){                // no row came back: it was deleted on another device
       tx = tx.filter(x => x.id !== f.id);
       if($("txSave") === btn) closeSheet();
@@ -1416,11 +1750,21 @@ async function saveTx(){
     }
     if(f.id){ const i = tx.findIndex(x => x.id === f.id); if(i >= 0) tx[i] = res.data[0]; else tx.push(res.data[0]); }
     else tx.push(res.data[0]);
-    if(!old || old.cat !== row.cat) rememberPicks([row], row.cat);   // you chose this category yourself
-    const loanOk = old && old.debt_id && amt !== oldAmt ? await adjustLoanPaid(old.debt_id, amt - oldAmt) !== false : true;
+    if((!old || old.cat !== row.cat) && !borrow) rememberPicks([row], row.cat);   // you chose this category yourself (not Borrowed: that needs a person)
+    let loanOk = old && old.debt_id && old.type !== "Income" && amt !== oldAmt ? await adjustLoanPaid(old.debt_id, amt - oldAmt) !== false : true;
+    // borrowed money: the loan's total follows this entry (same person: the difference; another person or no longer
+    // Borrowed: off the old loan, onto the new one; a loan just made already holds the amount)
+    if(hasDebtLink && oldBorrow && borrow && oldBorrow === lender.id){ if(await adjustLoanTotal(lender.id, amt - oldAmt) === false) loanOk = false; }
+    else {
+      if(hasDebtLink && oldBorrow && await adjustLoanTotal(oldBorrow, -oldAmt) === false) loanOk = false;
+      if(borrow && !made && (hasDebtLink || !old) && await adjustLoanTotal(lender.id, amt) === false) loanOk = false;
+    }
     if($("txSave") === btn) closeSheet();                  // never close another sheet opened while this one was saving
     renderAll();
-    toast(f.id ? (loanOk ? "Saved" : "Saved, but the loan's paid amount didn't update: check it in Loans") : (isInc ? "Money in added · " : "Money out added · ") + money(amt));
+    const lname = lender ? lender.name : "";
+    toast(!loanOk ? "Saved, but the loan didn't update: check it in Loans"
+        : borrow && (!old || oldBorrow !== lender.id || amt !== oldAmt) ? `Borrowed ${money(amt)} from ${lname} · ${money(loanLeft(lender))} to give back (in Loans)`
+        : f.id ? "Saved" : (isInc ? "Money in added · " : "Money out added · ") + money(amt));
   } finally { f.saving = false; if(btn) btn.disabled = false; }
 }
 const deletingTx = new Set();   // transaction ids being deleted right now: another tap must not delete (and move the loan) twice
@@ -1432,9 +1776,10 @@ async function deleteTx(id){
     const { error } = await sb.from("transactions").delete().eq("id", id);
     if(error){ toast("Couldn't delete: " + error.message); return; }
     tx = tx.filter(x => x.id !== id);
-    const loanOk = t && t.debt_id ? await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false : true;
+    const borrowed = !!(t && t.debt_id && t.type === "Income");
+    const loanOk = !(t && t.debt_id) ? true : borrowed ? await adjustLoanTotal(t.debt_id, -Number(t.amt)) !== false : await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false;
     closeSheet(); renderAll();
-    toast(!(t && t.debt_id) ? "Transaction deleted" : loanOk ? "Payment deleted · loan balance updated" : "Payment deleted, but the loan's paid amount didn't update: check it in Loans");
+    toast(!(t && t.debt_id) ? "Transaction deleted" : !loanOk ? "Deleted, but the loan didn't update: check it in Loans" : borrowed ? "Deleted · taken off the loan" : "Payment deleted · loan balance updated");
   } finally { deletingTx.delete(id); }
 }
 
@@ -1528,7 +1873,7 @@ function loanKind(o){ const k = (hasLoanCols && o.kind) || "Loan"; return LOAN_K
 function loanLeft(o){ return Math.max(0, Number(o.total_amount) - Number(o.paid_amount)); }
 // payments made towards a loan: linked by debt_id, or (before the database update) by the "EMI · name" note
 function loanPayments(o){
-  return tx.filter(t => hasDebtLink ? t.debt_id === o.id
+  return tx.filter(t => hasDebtLink ? t.debt_id === o.id && t.type !== "Income"
                                     : (t.cat === "EMI/Debt" && / · /.test(t.note || "") && String(t.note).endsWith(" · " + o.name)))
            .sort((a,b) => txDate(b) - txDate(a));
 }
@@ -1709,6 +2054,60 @@ async function recordLoanPayment(o, amt, createdAt, extra){
 // a loan's paid amount after a payment of delta (negative when a payment is edited down or deleted): never below 0 and NOT
 // capped at the total (only what's shown is), so adding a payment and taking it away again always lands where it started
 function loanPaidAfter(o, delta){ return Math.max(0, Math.round(((Number(o.paid_amount) || 0) + (Number(delta) || 0)) * 100) / 100); }
+// ---------- borrowed money: money in from a person that you have to give back ----------
+// Saved as money in (it did arrive, so Balance stays right) with the category Borrowed, and linked to a "Borrowed" loan
+// in Loans: a new person starts a loan for that amount, borrowing again from them adds to it. Paying back is a payment
+// on that loan, as for any loan. Editing or deleting the money-in entry moves the loan's total with it.
+const BORROW_CAT = "Borrowed";
+function borrowLoans(keep){
+  return owes.filter(o => o.id === keep || (hasLoanCols ? o.kind === "Borrowed" : true))
+             .sort((a, b) => (loanLeft(b) > 0) - (loanLeft(a) > 0) || String(a.name).localeCompare(String(b.name)));
+}
+function loanBorrows(o){ return hasDebtLink ? tx.filter(t => t.debt_id === o.id && t.type === "Income").sort((a,b) => txDate(b) - txDate(a)) : []; }
+async function createBorrowLoan(name, amt){
+  const row = { name, total_amount: amt, paid_amount: 0, note: "Money you borrowed" };
+  if(hasLoanCols) row.kind = "Borrowed";
+  const r = await sb.from("debts").insert({ ...row, user_id: currentUser.id }).select();
+  if(r.error || !r.data || !r.data[0]) return { error: r.error || { message: "the loan wasn't added" } };
+  owes.push(r.data[0]); return { loan: r.data[0] };
+}
+async function dropLoan(id){ await sb.from("debts").delete().eq("id", id); owes = owes.filter(o => o.id !== id); }
+// borrowed more or less: the loan's total moves; one with nothing borrowed, paid or linked any more is removed
+async function adjustLoanTotal(debtId, delta){
+  const o = owes.find(x => x.id === debtId); if(!o) return false; if(!delta) return true;
+  const total = Math.max(0, Math.round((Number(o.total_amount) + delta) * 100) / 100);
+  if(total < 0.005 && !(Number(o.paid_amount) > 0) && !tx.some(t => t.debt_id === debtId)){
+    const { error } = await sb.from("debts").delete().eq("id", debtId);
+    if(error){ console.error(error); return false; }
+    owes = owes.filter(x => x.id !== debtId); return true;
+  }
+  const { data, error } = await sb.from("debts").update({ total_amount: total }).eq("id", debtId).select();
+  if(error || !data || !data[0]){ console.error(error || "loan not updated"); return false; }
+  Object.assign(o, data[0]); return true;
+}
+// the "Borrowed from" picker, in the Add form (prefix "tx") and the bank SMS sheet (prefix "s")
+function borrowPickHtml(st, pre, onPick){
+  const list = borrowLoans(st.lender), isNew = st.lender === "new" || !list.length;
+  return `<div class="field"><span>Borrowed from</span><div class="chips" style="flex-wrap:wrap">
+      ${list.map(o => `<button class="chip ${st.lender === o.id ? "on" : ""}" onclick="${onPick}('${esc(o.id)}')">🤲 ${esc(o.name)}${loanLeft(o) > 0 ? " · you owe " + money(loanLeft(o)) : ""}</button>`).join("")}
+      <button class="chip ${isNew ? "on" : ""}" onclick="${onPick}('new')">＋ Someone new</button></div></div>
+    ${isNew ? `<label class="field"><span>Their name</span><input class="input" id="${pre}Lender" value="${esc(st.lenderName || "")}" oninput="${pre === "tx" ? "txForm" : "smsForm"}.lenderName=this.value" placeholder="e.g. Ravi" autocomplete="off" maxlength="40"></label>` : ""}
+    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">Added to Loans as money you owe. Log what you pay back there.</div>`;
+}
+// which loan to borrow into: { loan } (existing), { name } (someone new), or { error } already shown
+function borrowTarget(st, pre){
+  const list = borrowLoans(st.lender);
+  if(st.lender && st.lender !== "new"){
+    const o = owes.find(x => x.id === st.lender);
+    if(!o){ toast("That loan was deleted. Pick again"); st.lender = ""; return { error: true }; }
+    return { loan: o };
+  }
+  if(!st.lender && list.length){ toast("Pick who lent you the money, or Someone new"); return { error: true }; }
+  const name = String(($(pre + "Lender") && $(pre + "Lender").value) || st.lenderName || "").replace(/\s+/g, " ").trim();
+  if(!name){ toast("Who lent you the money? Type their name"); if($(pre + "Lender")) $(pre + "Lender").focus(); return { error: true }; }
+  const same = list.find(o => o.name.toLowerCase() === name.toLowerCase());
+  return same ? { loan: same } : { name };
+}
 // editing or deleting a payment that belongs to a loan moves the loan's paid amount with it; true once the loan is updated
 async function adjustLoanPaid(debtId, delta){
   const o = owes.find(x => x.id === debtId); if(!o) return false; if(!delta) return true;
@@ -1735,7 +2134,8 @@ function openLoanDetail(id){
     ${nd ? `<div class="kv"><span class="muted">Next due</span><b>${esc(nd.due.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" }))}</b></div>` : ""}
     ${emisLeft ? `<div class="kv"><span class="muted">EMIs left</span><b>${emisLeft}${finish ? " · last one around " + esc(finish) : ""}</b></div>` : ""}
     ${o.note ? `<div class="kv"><span class="muted">Note</span><span>${esc(o.note)}</span></div>` : ""}
-    <div class="section-t">Payments</div>
+    ${loanBorrows(o).length ? `<div class="section-t">Money you borrowed</div>${loanBorrows(o).map(t => txRow(t, "date")).join("")}` : ""}
+    <div class="section-t">${k[0] === "Borrowed" ? "Paid back" : "Payments"}</div>
     ${pays.length ? pays.map(t => txRow(t, "date")).join("") : `<div class="muted" style="font-size:13.5px;padding:4px 2px 8px">${paid > 0 ? "Payments made before you started tracking aren't listed." : "No payments logged yet."}</div>`}
     <div class="sheet-actions">
       ${left > 0 ? `<button class="btn btn-primary" onclick="openPay('${esc(o.id)}')">${emi ? "Pay EMI " + money(Math.min(emi, left)) : "Log a payment"}</button>` : ""}
@@ -1758,12 +2158,14 @@ function renderMore(){
     <button class="back" onclick="go('home')">‹ Home</button>
     <header class="top"><div><div class="hello">${esc(currentUser ? currentUser.email : "")}</div><h1>Settings</h1></div></header>
     <div class="list">
-      <button class="li" onclick="openSmsSetup()"><span class="ico">💬</span><span class="t"><b>iPhone SMS setup</b><small>Save payments from Kotak and Union SMS</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openSmsSetup()"><span class="ico">💬</span><span class="t"><b>iPhone SMS setup</b><small>Save payments from ${esc([...userBanks().main, savingsBank()].filter(Boolean).join(" and ") || "your bank")} SMS</small></span><span class="chev">›</span></button>
       <button class="li" onclick="go('import')"><span class="ico">📄</span><span class="t"><b>Import a statement</b><small>PhonePe, Google Pay, Paytm or bank PDF</small></span><span class="chev">›</span></button>
       <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
       <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
-      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>Kotak and Union balances · finds payments the SMS missed</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>${esc([mainLabel(), savingsBank()].filter(Boolean).join(" and "))} balance${savingsBank() ? "s" : ""} · finds payments the SMS missed</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openLockSettings()"><span class="ico">🔒</span><span class="t"><b>App lock</b><small>${lockCfg() ? "On: PIN" + (lockCfg().cred ? " and Face ID" : "") : "Off: anyone with your unlocked phone can open it"}</small></span><span class="chev">${lockCfg() ? "On" : "Off"}</span></button>
+      <button class="li" onclick="openBanks()"><span class="ico">🏦</span><span class="t"><b>Your banks</b><small>${userBanks().set ? esc(mainLabel()) + (savingsBank() ? " · savings " + esc(savingsBank()) : "") : "Not set up yet"}</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
       <button class="li" onclick="logout()"><span class="ico">🚪</span><span class="t"><b>Log out</b></span></button>
@@ -2010,7 +2412,7 @@ function guessLearned(desc, type){
     const add = (key, cat, when) => { const m = tally.get(key) || new Map(), e = m.get(cat) || { n: 0, when: 0 }; e.n++; e.when = Math.max(e.when, when); m.set(cat, e); tally.set(key, m); };
     for(const t of list){
       const cat = t.cat || "", isIn = t.type === "Income", k = guessPayeeKey(t.note);
-      if(!k || !cat || cat === "Other" || t.needs_review || !(isIn ? IN_CATS : OUT_CATS).some(x => x[0] === cat)) continue;
+      if(!k || !cat || cat === "Other" || cat === BORROW_CAT || t.needs_review || !(isIn ? IN_CATS : OUT_CATS).some(x => x[0] === cat)) continue;
       // the old guess matched inside words ("Dinesh" = dine) and called all unknown income Freelance Payment:
       // a category only that old guess gives (and no client was linked) is not learned, so the old mistakes don't repeat
       // ...unless you picked it yourself (Sort out Other, editing the entry, the statement review sheet)
@@ -2218,7 +2620,7 @@ function renderImportPreview(rows){
     <div class="imp">
       <input type="checkbox" id="imp-check-${i}" ${r.dup || r.logged || !r.when ? "" : "checked"}>
       <div>
-        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(r.desc.replace(/ · (Kotak|Union|SBI|HDFC|ICICI|Axis)$/, ""))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${loggedNote(r)}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols && (!r.when || r.when >= ASK_FROM) ? ` <span id="imp-rv-${i}" class="${emi && ln ? "hidden" : ""}" style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
+        <div class="d"><b>${r.when ? esc(r.when.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" })) : "No date found"}</b>${bankBadge(bankOf(r.desc))} · ${esc(stripBankTag(r.desc))}${r.dup ? ` <span style="color:var(--amber);font-size:12px">· Already in your app</span>` : ""}${loggedNote(r)}${r.self ? ` <span style="color:var(--muted);font-size:12px">· your own account, not counted</span>` : ""}${r.amount > REVIEW_ABOVE && hasImportCols && (!r.when || r.when >= ASK_FROM) ? ` <span id="imp-rv-${i}" class="${emi && ln ? "hidden" : ""}" style="color:var(--amber);font-size:12px">· goes to To review</span>` : ""}</div>
         ${r.when ? "" : `<label class="field" style="margin-top:8px"><span>Date (left empty: today)</span><input class="input" type="date" id="imp-date-${i}" max="${ymd(new Date())}" onchange="if(this.value) $('imp-check-${i}').checked = true"></label>`}
         <div class="r">
           <select class="input" id="imp-type-${i}" onchange="impLoanToggle(${i})"><option value="Expense" ${r.type === "Expense" ? "selected" : ""}>Money out</option><option value="Income" ${r.type === "Income" ? "selected" : ""}>Money in</option></select>
@@ -2350,9 +2752,12 @@ function parseBankSms(sms){
   if(outAt >= 0 && (inAt < 0 || outAt < inAt)) out.type = "Expense"; else if(inAt >= 0) out.type = "Income";
   const m = body.match(/(?:rs|inr|₹)\s*[.:]?\s*([\d,]+(?:\.\d{1,2})?)/i);
   if(m) out.amount = parseFloat(m[1].replace(/,/g, ""));
+  // SBI and some others leave out "Rs": "A/C X1234 debited by 50.0 on date …", "credited by 1000.00"
+  else { const m2 = body.match(/\b(?:debited|credited)\s+(?:by|with|for)\s+([\d,]+(?:\.\d{1,2})?)\b/i); if(m2) out.amount = parseFloat(m2[1].replace(/,/g, "")); }
   if(/kotak/i.test(t)) out.account = "Kotak"; else if(/union bank/i.test(t)) out.account = "Union";
+  else out.account = smsBankName(t);
   // Union's credit SMS doesn't name the bank: "A/c *1234 Credited for Rs:... Avl Bal Rs:..." (and no other bank named)
-  if(!out.account && /\bA\/c\s*\*/i.test(t) && /\b(?:credited|debited)\b/i.test(t) && /\bAvl\.?\s*Bal\.?\s*Rs/i.test(t)
+  if(!out.account && [...userBanks().main, savingsBank()].includes("Union") && /\bA\/c\s*\*/i.test(t) && /\b(?:credited|debited)\b/i.test(t) && /\bAvl\.?\s*Bal\.?\s*Rs/i.test(t)
      && !/\bbank\b/i.test(t) && !BANKS.some(([n, re]) => n !== "Union" && re.test(t))) out.account = "Union";
   for(const re of SMS_REF_RES){ const r = body.match(re); if(r){ out.ref = r[1]; break; } }
   const tries = out.type === "Income"
@@ -2361,6 +2766,18 @@ function parseBankSms(sms){
   for(const re of tries){ const x = body.match(re); if(x && !/^\d+$/.test(x[1].trim())){ out.party = x[1]; break; } }
   out.party = out.party.replace(/^(?:Fv|Fav|Favour)[.:\s]+/i, "").replace(/[.\s]+$/, "").trim();
   return out;
+}
+// which bank sent an SMS: your own banks first, then any bank, named as the sender ("HDFC Bank", "SBI A/c",
+// "… -SBI" at the end), not as a payee ("to SBI CARDS"); else the first of your own banks the SMS names at all
+function smsBankName(t){
+  const ub = userBanks(), mine = [savingsBank(), ...ub.main].filter(Boolean);
+  const all = [...mine.map(n => BANKS.find(b => b[0] === n)).filter(Boolean), ...BANKS];
+  for(const [name, re] of all){
+    const src = re.source;
+    if(new RegExp("(?:" + src + ")\\s*(?:bank\\b|a\\/c|ac\\b|acct|account)|[-–]\\s*(?:" + src + ")[\\s.]*$", "i").test(t)) return name;
+  }
+  const own = all.slice(0, mine.length).find(([, re]) => re.test(t));
+  return own ? own[0] : "";
 }
 function titleCase(s){ return String(s || "").toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase()); }
 function matchClient(p){
@@ -2654,7 +3071,8 @@ async function removeStmtEntry(){
     const { error } = await sb.from("transactions").delete().eq("id", f.id);
     if(error){ toast("Couldn't remove: " + error.message); return; }
     tx = tx.filter(x => x.id !== f.id);
-    const loanOk = t && t.debt_id ? await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false : true;   // it was a loan payment: take it off the loan too
+    const loanOk = !(t && t.debt_id) ? true : t.type === "Income" ? await adjustLoanTotal(t.debt_id, -Number(t.amt)) !== false
+                 : await adjustLoanPaid(t.debt_id, -Number(t.amt)) !== false;   // a loan payment (or borrowed money): off the loan too
     if(stmtForm === f) closeSheet();
     renderAll(); toast(loanOk ? "Removed" : "Removed, but the loan's paid amount didn't update: check it in Loans");
   } finally { f.saving = false; acceptingStmt.delete(f.id); }
@@ -2889,6 +3307,11 @@ async function pickSmsCat(cat){
         toast("Check the details, then tap the category again"); return;
       }
     }
+    if(cat === BORROW_CAT && f.p.type === "Income"){                      // who lent it?
+      if(f.lender === undefined){ f.lender = ""; f.lenderName = f.party || ""; }
+      paintSmsBorrow();
+      return;
+    }
     const open = owes.filter(o => loanLeft(o) > 0);
     if(cat === "EMI/Debt" && f.p.type !== "Income" && open.length){       // which loan was this?
       $("sLoans").innerHTML = `<div class="field"><span>Which loan did you pay?</span><div class="chips" style="flex-wrap:wrap">
@@ -2957,6 +3380,36 @@ async function saveSmsLoan(id){
     });
   } finally { f.saving = false; }
 }
+function paintSmsBorrow(){
+  const f = smsForm; if(!f || !$("sLoans")) return;
+  $("sLoans").innerHTML = borrowPickHtml(f, "s", "pickSmsLender") + `<button class="btn btn-primary" style="width:100%" onclick="saveSmsBorrow()">Save as borrowed</button>`;
+  $("sLoans").scrollIntoView({ behavior: "smooth", block: "end" });
+}
+function pickSmsLender(id){ const f = smsForm; if(!f) return; const v = $("sLender"); if(v) f.lenderName = v.value; f.lender = id; paintSmsBorrow(); if(id === "new" && $("sLender")) $("sLender").focus(); }
+async function saveSmsBorrow(){
+  const f = smsForm; if(!f || f.saving) return;
+  const amt = num($("sAmt").value);
+  if(!amt){ toast("Enter an amount"); return; }
+  if(smsAlreadyHandled(f)){ toast("Already saved"); if(smsForm === f) closeSheet(); return; }
+  const bt = borrowTarget(f, "s"); if(bt.error){ paintSmsBorrow(); return; }
+  f.saving = true;
+  try{
+    await withInboxBusy(f, async () => {
+      let lender = bt.loan || null, made = null;
+      if(!lender){ const r = await createBorrowLoan(bt.name, amt); if(r.error){ toast("Couldn't add the loan: " + r.error.message); return; } lender = made = r.loan; }
+      const row = { user_id: currentUser.id, type: "Income", cat: BORROW_CAT, amt, client_id: null, payment_type: null,
+                    note: smsNote() || "Borrowed from " + lender.name, created_at: f.when.toISOString() };
+      if(hasDebtLink) row.debt_id = lender.id;
+      const r = await writeTx("insert", row);
+      if(r.error){ if(made) await dropLoan(made.id); toast("Couldn't save: " + r.error.message); return; }
+      tx.push(r.data[0]); smsTxSource.set(r.data[0].id, smsSourceOf(f.p)); markSaved(f);
+      if(!made && await adjustLoanTotal(lender.id, amt) === false) toast("Saved, but the loan didn't update: check it in Loans");
+      const removed = await removeInbox(inboxIdsFor(f.p.ref, f.inboxId, f.p.text), f.p.ref, f.p.type);
+      afterSmsSaved(f);
+      toast(`Borrowed ${money(amt)} from ${lender.name} · ${money(loanLeft(lender))} to give back` + (removed ? "" : ". It's still in To review: remove it there"));
+    });
+  } finally { f.saving = false; }
+}
 async function saveSmsNone(){      // "Not one of these" in the loan choice
   const f = smsForm; if(!f || f.saving) return;
   if(smsAlreadyHandled(f)){ toast("Already saved"); if(smsForm === f) closeSheet(); return; }
@@ -2984,8 +3437,25 @@ function copyText(s, label){
 function copyRow(label, value, display){
   return `<div class="cp"><div class="cp-l">${esc(label)}</div><div class="cp-v">${esc(display || value)}</div><button class="btn btn-soft btn-sm" onclick="copyText(${esc(JSON.stringify(value))}, ${esc(JSON.stringify(label))})">Copy</button></div>`;
 }
+// the words each bank's payment SMS contain, for the Shortcuts automations: Kotak's UPI SMS say "UPI Ref",
+// Union's say "Bal Rs"; most other banks say "debited" / "credited"
+function smsKeywords(){
+  const ub = userBanks(), banks = [...ub.main, ub.savings].filter(Boolean), out = [];
+  const add = (word, why) => { if(!out.some(x => x.word === word)) out.push({ word, why }); };
+  banks.forEach(b => {
+    if(b === "Kotak") add("UPI Ref", "Kotak UPI");
+    else if(b === "Union") add("Bal Rs", "Union Bank");
+    else { add("debited", b + " money out"); add("credited", b + " money in"); }
+  });
+  if(!out.length){ add("debited", "money out"); add("credited", "money in"); }
+  // Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS have no "UPI Ref": optional, as more automations can feel slow
+  const extra = banks.includes("Kotak") && !out.some(x => x.word === "debited") ? ["debited", "credited"] : [];
+  return { list: out, extra };
+}
 function openSmsSetup(key){
   const site = location.origin + location.pathname.replace(/index\.html$/, "");
+  const kw = smsKeywords(), n = kw.list.length, nWord = ["", "one", "both", "all three", "all four", "all five", "all six"][n] || "all " + n;
+  const ub = userBanks(), firstB = ub.main[0] || "your bank";
   let holder = ""; try{ holder = localStorage.getItem("nf_holder_name") || ""; }catch(e){}
   openSheet(`
     <div class="sheet-h"><h2>iPhone SMS setup</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
@@ -2993,25 +3463,26 @@ function openSmsSetup(key){
     <p class="muted" style="margin-top:0;font-size:14px">Do this on your iPhone, in Safari, while logged in here. It takes about 5 minutes, once.</p>
     <div class="section-t">1 · Your private key</div>
     ${key ? copyRow("Private key (shown only now)", key)
-            + `<div class="demo-bar" style="margin:10px 0 0">This new key has turned off your old one. Paste it as <b>p_key</b> into <b>all four</b> automations: one still using the old key no longer reaches To review.</div>`
-          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. <b>Making a new key turns off the old one at once</b>: you then have to paste the new key into <b>all four</b> automations. If a Shortcut ever shows “wrong key”, make a new key here and do that.</p>
+            + `<div class="demo-bar" style="margin:10px 0 0">This new key has turned off your old one. Paste it as <b>p_key</b> into <b>${nWord}</b> automation${n > 1 ? "s" : ""}: one still using the old key no longer reaches To review.</div>`
+          : `<p class="muted" style="font-size:13.5px;margin:0 0 8px">The iPhone uses this key to drop bank SMS into your To-review list. <b>Making a new key turns off the old one at once</b>: you then have to paste the new key into <b>${nWord}</b> automation${n > 1 ? "s" : ""}. If a Shortcut ever shows “wrong key”, make a new key here and do that.</p>
              <button class="btn btn-primary" ${hasInbox ? "" : "disabled"} onclick="makeSmsKey()">Create my private key</button>`}
-    <div class="section-t">2 · Four automations in the Shortcuts app</div>
+    <div class="section-t">2 · ${n === 1 ? "One automation" : n + " automations"} in the Shortcuts app</div>
     <ol class="steps">
-      <li><b>Automation → ＋ → Message</b>. Message Contains: <b>UPI Ref</b> (Kotak). Choose <b>Run Immediately</b> → Next → New Blank Automation.</li>
+      <li><b>Automation → ＋ → Message</b>. Message Contains: <b>${esc(kw.list[0].word)}</b> (${esc(kw.list[0].why)}). Choose <b>Run Immediately</b> → Next → New Blank Automation.</li>
       <li>Add <b>Get Contents of URL</b>, tap “Show More”: Method <b>POST</b>; Headers: <b>apikey</b> = the key below; Request Body <b>JSON</b> with <b>p_key</b> = your private key and <b>p_sms</b> = <b>Shortcut Input</b>.</li>
       <li>Add <b>URL Encode</b> → Shortcut Input. Then <b>Text</b>: the site link below + the <b>URL Encoded Text</b>. Then <b>Open URLs</b>. Done.</li>
-      <li>Make three more automations the same way, each with the <b>same private key</b>. Message Contains:
-        <b>Bal Rs</b> (Union Bank), <b>debited</b> and <b>credited</b> (Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS: they have no “UPI Ref”, so without these they never reach the app).</li>
+      ${n > 1 ? `<li>Make ${n === 2 ? "one more automation" : (n - 1) + " more automations"} the same way, ${n === 2 ? "with" : "each with"} the <b>same private key</b>. Message Contains:
+        ${kw.list.slice(1).map(k => `<b>${esc(k.word)}</b> (${esc(k.why)})`).join(", ")}.</li>` : ""}
     </ol>
-    <p class="muted" style="font-size:13px">An SMS caught by two automations is kept once. Don't use the word “Kotak” alone: it would also send your OTP messages.</p>
+    ${kw.extra.length ? `<p class="muted" style="font-size:13px">Optional: two more with <b>debited</b> and <b>credited</b> also catch Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS (they have no “UPI Ref”). Skip them if more automations make the phone feel slow, and use Check with your bank once a week instead.</p>` : ""}
+    <p class="muted" style="font-size:13px">An SMS caught by two automations is kept once. Don't use your bank's name alone: it would also send your OTP messages.</p>
     ${copyRow("URL for Get Contents of URL", SMS_ENDPOINT)}
     ${copyRow("apikey header value", SUPABASE_ANON_KEY, SUPABASE_ANON_KEY.slice(0, 22) + "…")}
     ${copyRow("Site link for the Text action", site + "#sms=")}
     <p class="muted" style="font-size:13px">Test it with a ₹1 UPI payment. If the phone is locked, the payment waits in To review on Home.</p>
     <div class="section-t">3 · Your name (optional)</div>
     <label class="field" style="margin-top:0"><span>Your name as your bank shows it</span><input class="input" id="smsHolder" value="${esc(holder)}" placeholder="e.g. RAVI KUMAR" autocomplete="off" oninput="smsSaveHolder(this.value)" onchange="renderAll()"></label>
-    <p class="muted" style="font-size:13px">Money you send to yourself (e.g. Kotak to Union) is then suggested as Self Transfer, which is not counted as income or spending.</p>`);
+    <p class="muted" style="font-size:13px">Money you send to yourself (e.g. ${esc(firstB)} to ${esc(ub.savings || "another account of yours")}) is then suggested as Self Transfer, which is not counted as income or spending.</p>`);
 }
 function smsSaveHolder(v){
   v = String(v || "").trim();
@@ -3397,7 +3868,7 @@ document.addEventListener("keydown", e => {
 // DEMO MODE (?demo) – sample data kept in memory, nothing is sent anywhere
 // ======================================================
 function demoClient(){
-  const user = { id: "demo-user", email: "demo@preview.app" };
+  const user = { id: "demo-user", email: "demo@preview.app", user_metadata: /[?&]demo=new\b/.test(location.search) ? {} : { banks: { main: ["Kotak"], savings: "Union" } } };
   const id = () => Math.random().toString(36).slice(2, 10);
   const day = (ago, h) => { const d = new Date(); d.setDate(d.getDate() - ago); d.setHours(h, (ago * 7) % 60, 0, 0); return d.toISOString(); };
   const cl = [
