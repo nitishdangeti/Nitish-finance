@@ -837,15 +837,35 @@ function monthMoved(y, m, pot){
 // The running balance starts on 1 Dec 2026 (ASK_FROM) with the starting balance you set (what was in your banks that
 // day, 0 if not set): the app can't know the money you had before it, so older months don't carry into it.
 function userMeta(){ return (currentUser && currentUser.user_metadata) || {}; }
-function startBalance(){
-  const s = userMeta().start_balance;
-  return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
+function startBalance(){ return anchoredStart(userMeta().start_balance, "main"); }
+// A balance you type is what the bank showed at that moment (set_at), so it already holds every payment up to then.
+// The 1 Dec figure is worked out from it each time: an entry dated before that moment, added, changed or deleted
+// afterwards (a statement import, Sort out Other, a late manual entry) can't move Balance away from the bank figure.
+// Entries already dated after that moment when you typed it (today's entries are saved at 12:00) were counted in what
+// you typed too: their total then is kept as "after", so only changes to them from then on move Balance.
+// Balances saved without that moment use their stored 1 Dec figure, as before.
+function netAround(pot, at){                               // [money dated 1 Dec .. at, money dated after at]
+  const from = ASK_FROM.getTime(); let before = 0, after = 0;
+  for(const t of tx){
+    if(t.needs_review || !inPot(t, pot)) continue;
+    const d = txDate(t).getTime(); if(d < from) continue;
+    const v = (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0);
+    if(d > at) after += v; else before += v;
+  }
+  return [before, after];
+}
+function anchoredStart(s, pot){
+  if(!s) return 0;
+  const now = Number(s.now), at = Date.parse(s.set_at || "");
+  if(s.now != null && Number.isFinite(now) && Number.isFinite(at)){
+    return Math.round((now - netAround(pot, at)[0] - (Number(s.after) || 0)) * 100) / 100;
+  }
+  return Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
 // the savings account's balance on 30 Nov 2026 (kept with your login like the main one); no savings account: 0
 function savingsStart(){
   if(!savingsBank()) return 0;
-  const s = userMeta().savings_balance;
-  return s && Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
+  return anchoredStart(userMeta().savings_balance, "savings");
 }
 function savingsSet(){ return !savingsBank() || !!userMeta().savings_balance; }
 // Kotak's own 30 Nov balance. The single figure entered before Union was kept apart was for all banks together
@@ -976,10 +996,11 @@ async function rebaseBalances(kNow, uNow, btn){
   if(btn) btn.disabled = true;
   try{
     const r2 = n => Math.round(n * 100) / 100, at = new Date().toISOString();
-    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: kNow, set_at: at };
+    const atMs = Date.parse(at);
+    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: kNow, set_at: at, after: r2(netAround("main", atMs)[1]) };
     const sv = savingsBank();
     const save = { start_balance: value };
-    if(sv) save.savings_balance = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: sv, now: uNow, set_at: at };
+    if(sv) save.savings_balance = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: sv, now: uNow, set_at: at, after: r2(netAround("savings", atMs)[1]) };
     // kept with your login, so the phone and the laptop show the same balances
     const { data, error } = await sb.auth.updateUser({ data: save });
     if(error){ toast("Couldn't save: " + error.message); return; }
