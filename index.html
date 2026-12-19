@@ -1407,22 +1407,25 @@ function openSortOther(){
   sortOther.shown = 40; sortOther.open.clear();
   openSheet(`
     <div class="sheet-h"><h2>Sort out Other</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13px">Pick a category for each payee: all of that payee's entries in Other move to it. Only entries from 1 Dec 2026 are listed; older ones stay as they are.</div>
+    <div class="muted" style="font-size:13px">Each payee shows the category it will get: a suggestion, or Sent to / Received from People for a person. Change any you like, then Approve all. Only entries from 1 Dec 2026 are listed; older ones stay as they are.</div>
     <div id="soTop"></div>
     <div id="soList"></div>`);
   paintSortOther();
 }
-function sortOtherPick(g, sug){ return sortOther.picks.has(g.key) ? sortOther.picks.get(g.key) : sug; }
+// a payee with no suggestion is nearly always a person (UPI to a name): money out goes to Sent to People, money in to
+// Received from People, unless you pick something else. So every payee has a category and Approve all covers them all.
+function otherDefault(g){ return g.type === "Income" ? "Received from People" : "Sent to People"; }
+function sortOtherPick(g, sug){ return sortOther.picks.has(g.key) ? sortOther.picks.get(g.key) : (sug || otherDefault(g)); }
 function paintSortOther(onlyTop){
   const top = $("soTop"), el = $("soList");
   if(!top || !el || $("sheetWrap").classList.contains("hidden")) return;      // closed, or another sheet is open
   const st = sortOther, groups = otherGroups(), sugs = new Map(groups.map(g => [g.key, otherSuggest(g)]));
   if(!groups.length){ top.innerHTML = ""; el.innerHTML = emptyHtml("🎉", "Nothing left in Other. Every entry has a category."); return; }
-  const ready = groups.filter(g => { const p = sortOtherPick(g, sugs.get(g.key)); return sugs.get(g.key) && p && p !== "Other"; });
+  const ready = groups.filter(g => { const p = sortOtherPick(g, sugs.get(g.key)); return p && p !== "Other"; });
   const n = groups.reduce((s, g) => s + g.items.length, 0);
   const outT = groups.filter(g => g.type !== "Income").reduce((s, g) => s + g.total, 0), inT = groups.filter(g => g.type === "Income").reduce((s, g) => s + g.total, 0);
   top.innerHTML = `<div class="so-top"><span class="muted">${n} entr${n === 1 ? "y" : "ies"} · ${groups.length} payee${groups.length === 1 ? "" : "s"}${outT ? " · " + money(outT) + " out" : ""}${inT ? " · " + money(inT) + " in" : ""}</span>
-    ${ready.length ? `<button class="btn btn-primary btn-sm" ${st.all ? "disabled" : ""} onclick="applyAllOther(this)">${st.all ? "Saving…" : `Apply all suggestions (${ready.length})`}</button>` : ""}</div>`;
+    ${ready.length ? `<button class="btn btn-primary btn-sm" ${st.all ? "disabled" : ""} onclick="applyAllOther(this)">${st.all ? "Saving…" : `Approve all (${ready.length})`}</button>` : ""}</div>`;
   if(onlyTop) return;
   const shown = groups.slice(0, st.shown), more = groups.length - shown.length;
   el.innerHTML = shown.map(g => sortOtherGroupHtml(g, sugs.get(g.key))).join("")
@@ -1442,7 +1445,7 @@ function sortOtherGroupHtml(g, sug){
     <div class="so-a">
       <select class="input" aria-label="Category for ${esc(g.name)}" onchange="pickSortOther(${k}, this)" ${off ? "disabled" : ""}>
         <option value="" ${pick ? "" : "selected"}>Choose a category…</option>
-        ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : ""}</option>`).join("")}</select>
+        ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : !sug && c === otherDefault(g) ? " (for a person)" : ""}</option>`).join("")}</select>
       <button class="btn btn-primary btn-sm so-apply" ${off || !pick ? "disabled" : ""} onclick="applySortOther(${k})">${saving ? "Saving…" : "Apply"}</button></div>
     <details ${st.open.has(g.key) ? "open" : ""} ontoggle="sortOther.open[this.open ? 'add' : 'delete'](${k})"><summary>See ${cnt === 1 ? "the entry" : "all " + cnt}</summary>
       ${items.slice(0, 30).map(t => `<div class="so-e"><span>${esc(date(t))} · ${esc(t.note || "No note")}</span><b>${money(t.amt)}</b></div>`).join("")}
@@ -1510,7 +1513,7 @@ async function applyAllOther(btn){
   const todo = [];
   for(const g of otherGroups()){
     const sug = otherSuggest(g), cat = sortOtherPick(g, sug);
-    if(sug && cat && cat !== "Other" && !st.busy.has(g.key)) todo.push([g, cat]);
+    if(cat && cat !== "Other" && !st.busy.has(g.key)) todo.push([g, cat]);
   }
   if(!todo.length){ paintSortOther(); return; }
   const n = todo.reduce((s, [g]) => s + g.items.length, 0);
