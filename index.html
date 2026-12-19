@@ -674,7 +674,7 @@ async function onLoggedIn(user){
   if(h.startsWith("sms=")) openSmsFromHash();
   // #scan (the lock screen widget): the Scan & Pay camera at once, unless a payment you started still needs an answer
   if(h === "scan"){ clearScanHash(); if(!readPendingPay()) runWhenUnlocked(openScanPay); }      // the camera starts only after unlocking
-  if(h === "send"){ clearScanHash(); if(!readPendingPay()) runWhenUnlocked(openSendMoney); }
+  if(h === "send" || h.startsWith("send?")){ const pre = sendLinkParams(h); clearScanHash(); if(!readPendingPay()) runWhenUnlocked(() => openSendMoney(pre)); }
   try{ await loading; }catch(e){ console.error(e); }
   if(gen !== sessionGen) return;                 // logged out meanwhile
   renderAll();
@@ -3240,10 +3240,10 @@ function openSmsFromHash(){
 }
 window.addEventListener("hashchange", async () => {
   // the widget opened #scan while the app was already open in this tab
-  if(currentUser && (location.hash === "#scan" || location.hash === "#send")){
-    const send = location.hash === "#send";
+  if(currentUser && (location.hash === "#scan" || location.hash === "#send" || location.hash.startsWith("#send?"))){
+    const send = location.hash.startsWith("#send"), pre = send ? sendLinkParams(location.hash.slice(1)) : null;
     clearScanHash();
-    if(readPendingPay()){ if(!$("sheetWrap").classList.contains("hidden")) closeSheet(); checkPendingPay(); } else if(send) openSendMoney(); else openScanPay();
+    if(readPendingPay()){ if(!$("sheetWrap").classList.contains("hidden")) closeSheet(); checkPendingPay(); } else if(send) openSendMoney(pre); else openScanPay();
     return;
   }
   if(!currentUser || !location.hash.startsWith("#sms=")) return;
@@ -3780,14 +3780,69 @@ function parsePayTo(text){
 function isIOS(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
 const CAN_PICK_CONTACT = "contacts" in navigator && "ContactsManager" in window;   // Android Chrome; iPhone browsers can't
 let sendForm = null;
-function openSendMoney(){
+// "#send?to=9876543210&name=Ravi&amt=200": Send money with these filled in (for widgets and Shortcuts)
+function sendLinkParams(h){
+  const i = String(h || "").indexOf("?"); if(i < 0) return null;
+  const q = new URLSearchParams(h.slice(i + 1));
+  return { to: (q.get("to") || "").slice(0, 80), name: (q.get("name") || "").slice(0, 60), amt: (q.get("amt") || "").slice(0, 12) };
+}
+// a copied contact, as the "Finance Contact" Shortcut copies it ("Ravi Kumar" and "+91 98765 43210" on two lines),
+// or only a number or UPI ID copied from Contacts or WhatsApp: { name, to } or null
+const SHORTCUT_NAME = "Finance Contact";
+function parseCopiedContact(text){
+  const t = String(text || "").slice(0, 500);
+  const upi = t.match(/[\w.\-]{2,}@[a-z][\w.\-]+/i);
+  const ph = t.match(/(?:\+?91[\s-]*|0)?[6-9](?:[\s-]*\d){9}/);
+  const to = upi ? upi[0] : ph ? parsePayTo(ph[0]) && parsePayTo(ph[0]).phone : "";
+  if(!to) return null;
+  const name = t.split(/\r?\n/).map(x => x.replace(upi ? upi[0] : "\u0000", "").replace(ph ? ph[0] : "\u0000", "").replace(/[\d+()\-:]/g, "").replace(/\b(mobile|phone|home|work|iphone|main|tel)\b/ig, "").trim()).find(x => /\p{L}{2,}/u.test(x)) || "";
+  return { to, name: name.slice(0, 60) };
+}
+function contactPickedBack(){                       // back from the Shortcut: offer Paste straight away
+  if(!sendForm || !sendForm.picking || document.visibilityState !== "visible" || !$("sendPaste")) return;
+  sendForm.picking = false;
+  $("sendPaste").classList.add("btn-primary"); $("sendPaste").classList.remove("btn-soft");
+  $("sendPaste").textContent = "📋 Paste the contact you picked";
+}
+document.addEventListener("visibilitychange", contactPickedBack);
+function runContactShortcut(){
+  if(!sendForm) return;
+  sendForm.picking = true;
+  location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT_NAME);
+}
+async function pasteContact(){
+  let text = "";
+  try{ text = await navigator.clipboard.readText(); }catch(e){ toast("Allow Paste when the phone asks, then tap again"); return; }
+  const c = parseCopiedContact(text);
+  if(!c){ toast("No mobile number or UPI ID was copied"); return; }
+  if($("sendTo")) $("sendTo").value = c.to;
+  if(c.name && $("sendName")) $("sendName").value = c.name;
+  if($("sendPaste")){ $("sendPaste").classList.remove("btn-primary"); $("sendPaste").classList.add("btn-soft"); $("sendPaste").textContent = "📋 Paste"; }
+  if($("sendAmt")) $("sendAmt").focus();
+}
+function openContactSetup(){
+  openSheet(`
+    <div class="sheet-h"><h2>Contacts on iPhone</h2><button class="x" onclick="openSendMoney()" aria-label="Back">✕</button></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:10px">iPhone web apps can't open your contacts, so a small Shortcut picks the contact and copies it. You set it up once.</div>
+    <ol class="steps">
+      <li>Open the <b>Shortcuts</b> app → <b>＋</b>. Name it exactly <b>${esc(SHORTCUT_NAME)}</b>.</li>
+      <li>Add the action <b>Select Contact</b>.</li>
+      <li>Add <b>Text</b>. In it, tap the variable <b>Contact</b> and choose <b>Name</b>; on the next line add <b>Contact</b> again and choose <b>Phone Numbers</b>.</li>
+      <li>Add <b>Copy to Clipboard</b>. Tap Done.</li>
+    </ol>
+    <div class="muted" style="font-size:13.5px">Then in Send money tap <b>📇 Contacts</b>, pick someone, come back to this app (top-left ◀) and tap <b>📋 Paste</b>: the name and number fill in. Paste also works with a number you copied from Contacts or WhatsApp.</div>
+    <button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="openSendMoney()">Back to Send money</button>`);
+}
+function openSendMoney(pre){
   stopScan();
   sendForm = { cat: "Sent to People" };
   openSheet(`
     <div class="sheet-h"><h2>Send money</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
     <div id="sendPeople"></div>
     <label class="field"><span>UPI ID or mobile number</span><input class="input" id="sendTo" placeholder="name@okaxis or 98xxxxxxxx" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    ${CAN_PICK_CONTACT ? `<button class="btn btn-soft" style="width:100%;margin-top:10px" onclick="pickContact()">📇 Pick from contacts</button>` : ""}
+    ${CAN_PICK_CONTACT ? `<button class="btn btn-soft" style="width:100%;margin-top:10px" onclick="pickContact()">📇 Pick from contacts</button>`
+      : `<div class="row2" style="margin-top:10px">${isIOS() ? `<button class="btn btn-soft" onclick="runContactShortcut()">📇 Contacts</button>` : ""}<button class="btn btn-soft" id="sendPaste" onclick="pasteContact()">📋 Paste</button></div>
+         ${isIOS() ? `<div style="text-align:right;margin-top:4px"><button class="link" style="font-size:12.5px" onclick="openContactSetup()">Set up Contacts (once)</button></div>` : ""}`}
     <label class="field"><span>Name (optional)</span><input class="input" id="sendName" placeholder="Who is it?" autocomplete="off"></label>
     <div class="amount"><span>₹</span><input id="sendAmt" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
     <div class="field"><span>Category</span><div class="cats" id="sendCats"></div></div>
@@ -3799,6 +3854,12 @@ function openSendMoney(){
     </div>
     <div class="muted" style="font-size:12.5px;margin-top:10px">A UPI ID opens the payment with the amount filled in. A mobile number is copied: in PhonePe or Google Pay tap "To mobile number" and paste it. It's saved here when you come back and say it went through. This app never sees your UPI PIN.</div>`);
   paintSendPeople(); paintSendCats();
+  if(pre){
+    const to = parsePayTo(pre.to);
+    if($("sendTo") && (to || pre.to)) $("sendTo").value = to ? (to.upi || to.phone) : pre.to;
+    if(pre.name && $("sendName")) $("sendName").value = pre.name;
+    if(num(pre.amt) > 0 && $("sendAmt")) $("sendAmt").value = String(num(pre.amt));
+  }
 }
 function paintSendPeople(){
   const box = $("sendPeople"); if(!box) return;
