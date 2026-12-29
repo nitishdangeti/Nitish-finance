@@ -2378,8 +2378,10 @@ async function loadPdfAndParse(buf, password){
     if(!txLoaded){ st.textContent = "Couldn't load your saved transactions, so the app can't tell which of these you already have. Check your connection and choose the PDF again."; return; }
     renderImportPreview(parsed); $("importBtn").classList.remove("hidden");
     const dupCount = parsed.filter(r => r.dup || r.logged).length;
-    const checkedAll = parsed.every(r => r.checked);
-    st.textContent = (pendingBank ? pendingBank + " Bank statement: " : "") + `${parsed.length} transaction(s) found` + (checkedAll ? ", every amount checked against the running balance" : "") + "."
+    const missed = parsed.filter(r => !r.checked).length, checkedAll = !missed;
+    // no opening balance on the statement: the oldest entry has nothing before it to check against
+    const allButOldest = own && missed === 1 && !own.opening && !(own.newestLast ? own[0] : own[own.length - 1]).checked;
+    st.textContent = (pendingBank ? pendingBank + " Bank statement: " : "") + `${parsed.length} transaction(s) found` + (checkedAll || allButOldest ? ", every amount checked against the running balance" + (allButOldest ? " (except the oldest one)" : "") : own ? `, but ${missed} couldn't be checked against the running balance` : "") + "."
       + (dupCount ? ` ${dupCount} look already saved in your app and are unticked.` : "") + " Untick or fix anything that looks wrong, then import.";
   }catch(err){
     if(err && err.name === "PasswordException"){
@@ -2628,14 +2630,20 @@ function parseSbiCanara(lines){
   // which way the list runs: the order that explains more balances
   const moved = (p, r) => p == null ? "" : near(p + r.amount, r.bal) ? "Income" : near(p - r.amount, r.bal) ? "Expense" : "";
   const fwd = rows.map((r, i) => moved(i ? rows[i - 1].bal : open, r)), rev = rows.map((r, i) => moved(i < rows.length - 1 ? rows[i + 1].bal : open, r));
-  const ways = fwd.filter(Boolean).length >= rev.filter(Boolean).length ? fwd : rev;
+  // what the bank itself wrote: "UPI/DR/", "TO TRANSFER", "WDL TFR" = out; "UPI/CR/", "BY TRANSFER", "DEP TFR" = in. It
+  // decides over the balance: two payments of the same amount in a row can fit the balance the wrong way round
+  const says = r => /\/DR\/|\b(?:NEFT|RTGS|IMPS|NACH|ACH)[ -]DR\b|^to (?:transfer|clearing|debit)|^wdl\b/i.test(r.raw) ? "Expense"
+    : /\/CR\/|\b(?:NEFT|RTGS|IMPS|NACH|ACH)[ -]CR\b|^by (?:transfer|clearing|credit)|^dep\b/i.test(r.raw) ? "Income" : "";
+  const mark = rows.map(says), score = w => w.filter((x, i) => x && (!mark[i] || mark[i] === x)).length;
+  const ways = (score(fwd) >= score(rev) ? fwd : rev).map((x, i) => x && mark[i] && mark[i] !== x ? "" : x), newestLast = score(fwd) >= score(rev);
   const out = rows.map((r, i) => {
-    const word = /\/CR\/|\bCR\b|^by\b|^dep\b|credit|deposit|sbint|\bint\.? ?pd|refund|reversal/i.test(r.raw) && !/\/DR\//i.test(r.raw) ? "Income" : "Expense";
-    const type = ways[i] || r.side || word, desc = sbiCanaraDesc(r.raw);
+    const word = /\bCR\b|\bcredit(?!\s*card)|deposit|sbint|\bint\.? ?pd|refund|reversal/i.test(r.raw) && !/\/DR\//i.test(r.raw) ? "Income" : "Expense";
+    const type = mark[i] || ways[i] || r.side || word, desc = sbiCanaraDesc(r.raw);
     return { date: r.date, when: r.when, type, amount: r.amount, desc, checked: !!ways[i], cat: guessCategory(desc + " " + r.raw, type) };
   });
   // the balance after the newest row: what the bank showed then (only when nearly every row fits the running balance)
-  const last = ways === fwd ? rows.length - 1 : 0;
+  out.opening = open != null; out.newestLast = newestLast;
+  const last = newestLast ? rows.length - 1 : 0;
   if(ways.filter(Boolean).length >= rows.length - 1 && rows[last].when && (rows.length > 1 || ways[0])) out.closing = { bal: rows[last].bal, when: rows[last].when };
   return out;
 }
