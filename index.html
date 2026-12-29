@@ -2494,7 +2494,9 @@ function guessCategory(desc, type){
   // 3. the same rules allowing for a name the bank cut short ("Ramesh Pan Sho" = pan shop). Unknown is "Other", income too.
   const d = " " + String(desc || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ") + " ";
   const own = ownCats(type === "Income" ? "Income" : "Expense").find(c => c.n.length > 2 && d.includes(" " + c.n.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim() + " "));   // "Gold Gym" → your Gym
-  return guessLearned(desc, type) || (own ? own.n : "") || guessByRules(desc, type) || "Other";
+  // a Temple category of your own gets every temple payee ("TTD ..."), whatever the rest of the name says
+  const temple = type === "Income" || !/ (ttd|tirumala|devasthanams?|temples?|mandir) /.test(d) ? null : ownCats("Expense").find(c => /^temples?$/i.test(c.n));
+  return guessLearned(desc, type) || (own ? own.n : "") || (temple ? temple.n : "") || guessByRules(desc, type) || "Other";
 }
 // the keyword rules, longest phrase first across all categories ("youtube premium" before "emi"); built once
 function guessRules(){
