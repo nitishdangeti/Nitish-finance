@@ -1504,7 +1504,7 @@ function otherSuggest(g){
   }
   return sug || "";
 }
-const sortOther = { picks: new Map(), busy: new Set(), all: false, shown: 40, open: new Set() };
+const sortOther = { picks: new Map(), loans: new Map(), busy: new Set(), all: false, shown: 40, open: new Set() };
 function openSortOther(){
   sortOther.shown = 40; sortOther.open.clear();
   openSheet(`
@@ -1518,12 +1518,14 @@ function openSortOther(){
 // Received from People, unless you pick something else. So every payee has a category and Approve all covers them all.
 function otherDefault(g){ return g.type === "Income" ? "Received from People" : "Sent to People"; }
 function sortOtherPick(g, sug){ return sortOther.picks.has(g.key) ? sortOther.picks.get(g.key) : (sug || otherDefault(g)); }
+function sortNeedsLoan(g, cat){ return asksLoan(cat, g.type) && !sortOther.loans.has(g.key); }      // EMI/Debt, and you haven't said which loan
+function pickSortLoan(key, sel){ if(sel.value === "__ask") sortOther.loans.delete(key); else sortOther.loans.set(key, sel.value); paintSortOther(); }
 function paintSortOther(onlyTop){
   const top = $("soTop"), el = $("soList");
   if(!top || !el || $("sheetWrap").classList.contains("hidden")) return;      // closed, or another sheet is open
   const st = sortOther, groups = otherGroups(), sugs = new Map(groups.map(g => [g.key, otherSuggest(g)]));
   if(!groups.length){ top.innerHTML = ""; el.innerHTML = emptyHtml("🎉", "Nothing left in Other. Every entry has a category."); return; }
-  const ready = groups.filter(g => { const p = sortOtherPick(g, sugs.get(g.key)); return p && p !== "Other"; });
+  const ready = groups.filter(g => { const p = sortOtherPick(g, sugs.get(g.key)); return p && p !== "Other" && !sortNeedsLoan(g, p); });
   const n = groups.reduce((s, g) => s + g.items.length, 0);
   const outT = groups.filter(g => g.type !== "Income").reduce((s, g) => s + g.total, 0), inT = groups.filter(g => g.type === "Income").reduce((s, g) => s + g.total, 0);
   top.innerHTML = `<div class="so-top"><span class="muted">${n} entr${n === 1 ? "y" : "ies"} · ${groups.length} payee${groups.length === 1 ? "" : "s"}${outT ? " · " + money(outT) + " out" : ""}${inT ? " · " + money(inT) + " in" : ""}</span>
@@ -1548,7 +1550,10 @@ function sortOtherGroupHtml(g, sug){
       <select class="input" aria-label="Category for ${esc(g.name)}" onchange="pickSortOther(${k}, this)" ${off ? "disabled" : ""}>
         <option value="" ${pick ? "" : "selected"}>Choose a category…</option>
         ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : !sug && c === otherDefault(g) ? " (for a person)" : ""}</option>`).join("")}<option value="__new">＋ New category…</option></select>
-      <button class="btn btn-primary btn-sm so-apply" ${off || !pick ? "disabled" : ""} onclick="applySortOther(${k})">${saving ? "Saving…" : "Apply"}</button></div>
+      <button class="btn btn-primary btn-sm so-apply" ${off || !pick || sortNeedsLoan(g, pick) ? "disabled" : ""} onclick="applySortOther(${k})">${saving ? "Saving…" : "Apply"}</button></div>
+    ${asksLoan(pick, g.type) ? `<select class="input" style="margin-top:8px" aria-label="Which EMI or debt ${esc(g.name)} pays" onchange="pickSortLoan(${k}, this)" ${off ? "disabled" : ""}>
+        <option value="__ask">Which EMI or debt did you pay?</option>${openLoans().map(o => `<option value="${esc(o.id)}" ${st.loans.get(g.key) === o.id ? "selected" : ""}>${loanChipText(o)}</option>`).join("")}
+        <option value="" ${st.loans.get(g.key) === "" ? "selected" : ""}>Not one of these</option></select>` : ""}
     <details ${st.open.has(g.key) ? "open" : ""} ontoggle="sortOther.open[this.open ? 'add' : 'delete'](${k})"><summary>See ${cnt === 1 ? "the entry" : "all " + cnt}</summary>
       ${items.slice(0, 30).map(t => `<div class="so-e"><span>${esc(date(t))} · ${esc(t.note || "No note")}</span><b>${money(t.amt)}</b></div>`).join("")}
       ${cnt > 30 ? `<div class="so-e"><span>and ${cnt - 30} more</span></div>` : ""}</details>
@@ -1561,24 +1566,25 @@ function pickSortOther(key, sel){
     openNewCat(sel.closest(".so-a"), g.type === "Income" ? "Income" : "Expense", c => { sortOther.picks.set(key, c); paintSortOther(); });
     return;
   }
-  sortOther.picks.set(key, sel.value);
+  const was = sortOther.picks.get(key); sortOther.picks.set(key, sel.value);
+  if(sel.value === EMI_CAT || was === EMI_CAT || sel.closest(".so-g").querySelectorAll("select").length > 1){ paintSortOther(); return; }   // the loan question comes or goes
   const b = sel.closest(".so-g").querySelector(".so-apply");
   if(b) b.disabled = !sel.value || sortOther.busy.has(key) || sortOther.all;
   paintSortOther(true);                                                      // "Apply all" counts the picks too
 }
 // moves entries that are still in Other to a category in the database, 100 per request. Returns the ids the database
 // really changed: a row re-sorted on another device meanwhile keeps its category, and a deleted one isn't counted
-async function setTxCat(ids, cat){
-  const done = [];
+async function setTxCat(ids, cat, debtId){
+  const done = [], row = debtId ? { cat, debt_id: debtId } : { cat };
   for(let i = 0; i < ids.length; i += 100){
-    const part = ids.slice(i, i + 100), q = sb.from("transactions").update({ cat });
+    const part = ids.slice(i, i + 100), q = sb.from("transactions").update(row);
     if(typeof q.in === "function"){
       const { data, error } = await q.in("id", part).eq("cat", "Other").select("id");
       if(error) return { done, error };
       done.push(...(data || []).map(r => r.id));
     } else {                                                                 // the ?demo client has no .in(): one at a time
       for(const id of part){
-        const { data, error } = await sb.from("transactions").update({ cat }).eq("id", id).eq("cat", "Other").select("id");
+        const { data, error } = await sb.from("transactions").update(row).eq("id", id).eq("cat", "Other").select("id");
         if(error) return { done, error };
         if(data && data.length) done.push(id);
       }
@@ -1587,12 +1593,16 @@ async function setTxCat(ids, cat){
   return { done, error: null };
 }
 async function moveOtherGroup(g, cat){
+  const loan = asksLoan(cat, g.type) ? owes.find(o => o.id === sortOther.loans.get(g.key)) : null;
   let r;
-  try{ r = await setTxCat(g.items.map(t => t.id), cat); }
+  try{ r = await setTxCat(g.items.filter(t => !loan || !t.debt_id).map(t => t.id), cat, loan ? loan.id : ""); }
   catch(e){ r = { done: [], error: { message: (e && e.message) || "check your connection" } }; }
   const ids = new Set(r.done);
-  tx.forEach(t => { if(ids.has(t.id)) t.cat = cat; });
+  tx.forEach(t => { if(ids.has(t.id)){ t.cat = cat; if(loan) t.debt_id = loan.id; } });
   rememberPicks(g.items.filter(t => ids.has(t.id)), cat);
+  if(loan && ids.size && await adjustLoanPaid(loan.id, g.items.filter(t => ids.has(t.id)).reduce((s, t) => s + Number(t.amt), 0)) === false && !r.error)
+    r.error = { message: `${loan.name}'s paid amount didn't update, check it in Loans` };
+  if(!r.error) sortOther.loans.delete(g.key);
   return { n: r.done.length, skipped: r.error ? 0 : g.items.length - r.done.length, error: r.error };
 }
 function movedText(n, where, skipped){
@@ -1603,6 +1613,7 @@ async function applySortOther(key){
   const g = otherGroups().find(x => x.key === key); if(!g){ paintSortOther(); return; }
   const cat = sortOtherPick(g, otherSuggest(g));
   if(!cat || cat === "Other"){ toast("Pick a category first"); return; }
+  if(sortNeedsLoan(g, cat)){ toast("Pick the EMI or debt you paid"); return; }
   st.busy.add(key); paintSortOther();
   let r;
   try{ r = await moveOtherGroup(g, cat); } finally { st.busy.delete(key); }
@@ -1621,7 +1632,7 @@ async function applyAllOther(btn){
   const todo = [];
   for(const g of otherGroups()){
     const sug = otherSuggest(g), cat = sortOtherPick(g, sug);
-    if(cat && cat !== "Other" && !st.busy.has(g.key)) todo.push([g, cat]);
+    if(cat && cat !== "Other" && !st.busy.has(g.key) && !sortNeedsLoan(g, cat)) todo.push([g, cat]);
   }
   if(!todo.length){ paintSortOther(); return; }
   const n = todo.reduce((s, [g]) => s + g.items.length, 0);
@@ -1806,7 +1817,9 @@ function openTx(id, preset){
   txForm = { id: t ? t.id : null, type: t ? t.type : (preset.type || "Expense"), cat: t ? t.cat : (preset.cat || ""),
              client: t ? (t.client_id || "") : (preset.client || ""), pay: t ? (t.payment_type || "Full") : "Full",
              origDate: t ? ymd(txDate(t)) : null, acct: t ? acctOf(t) : (preset.acct || accounts()[0] || ""),
-             lender: t && t.type === "Income" && t.debt_id ? t.debt_id : "", lenderName: "" };
+             lender: t && t.type === "Income" && t.debt_id ? t.debt_id : "", lenderName: "",
+             // the loan this pays. An older EMI/Debt entry with no loan opens on "Not one of these": pick one to link it
+             debt: t && t.type !== "Income" && t.debt_id ? t.debt_id : t && t.type !== "Income" && t.cat === EMI_CAT ? "" : undefined };
   const dateVal = t ? ymd(txDate(t)) : ymd(new Date());
   openSheet(`
     <div class="sheet-h"><h2>${t ? "Edit transaction" : "Add transaction"}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
@@ -1830,7 +1843,7 @@ function paintTxForm(){
   $("txSeg").innerHTML = `<button class="${f.type === "Expense" ? "on out" : ""}" onclick="setTxType('Expense')">Money out</button><button class="${f.type === "Income" ? "on in" : ""}" onclick="setTxType('Income')">Money in</button>`;
   if($("txAcct")) $("txAcct").innerHTML = acctPickHtml(f.acct, "pickTxAcct");
   $("txCats").innerHTML = catPickHtml(f.type, f.cat, "pickTxCat");
-  $("txIncome").innerHTML = f.type !== "Income" ? "" : f.cat === BORROW_CAT ? borrowPickHtml(f, "tx", "pickTxLender") : `
+  $("txIncome").innerHTML = f.type !== "Income" ? (asksLoan(f.cat, f.type, f.debt) ? loanPayHtml(f, "pickTxLoan") : "") : f.cat === BORROW_CAT ? borrowPickHtml(f, "tx", "pickTxLender") : `
     <div class="row2">
       <label class="field"><span>Client</span><select class="input" id="txClient" onchange="txForm.client=this.value">
         <option value="">No client</option>${clients.map(c => `<option value="${esc(c.id)}" ${f.client === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
@@ -1838,7 +1851,8 @@ function paintTxForm(){
     </div>`;
 }
 function pickTxLender(id){ const v = $("txLender"); if(v) txForm.lenderName = v.value; txForm.lender = id; paintTxForm(); if(id === "new" && $("txLender")) $("txLender").focus(); }
-function pickTxCat(c){ txForm.cat = c; paintTxForm(); }
+function pickTxCat(c){ txForm.cat = c; paintTxForm(); if(asksLoan(c, txForm.type, txForm.debt)) showLoanAsk(); }
+function pickTxLoan(id){ txForm.debt = id; paintTxForm(); }
 function pickTxAcct(a){ txForm.acct = a; paintTxForm(); }
 function setTxType(type){
   txForm.type = type;
@@ -1851,6 +1865,7 @@ async function saveTx(){
   const amt = parseFloat(String($("txAmt").value).replace(/[^\d.]/g, ""));
   if(!amt || amt <= 0){ toast("Enter an amount"); $("txAmt").focus(); return; }
   if(!f.cat){ toast("Pick a category"); return; }
+  if(loanUnanswered(f, f.type)) return;
   const dv = $("txDate").value || ymd(new Date());
   const isInc = f.type === "Income", borrow = isInc && f.cat === BORROW_CAT;
   const bt = borrow ? borrowTarget(f, "tx") : null;
@@ -1876,7 +1891,10 @@ async function saveTx(){
       if(r.error){ toast("Couldn't add the loan: " + r.error.message); return; }
       lender = made = r.loan;
     }
-    if(hasDebtLink){ if(borrow) row.debt_id = lender.id; else if(oldBorrow) row.debt_id = null; }
+    // the loan this payment was for, and the one it is for now. A linked entry kept under another category stays linked
+    const oldPaid = old && old.type !== "Income" && old.debt_id ? old.debt_id : null;
+    const paid = isInc || !hasDebtLink ? null : f.cat === EMI_CAT ? (owes.some(o => o.id === f.debt) ? f.debt : null) : old && old.cat === f.cat ? oldPaid : null;
+    if(hasDebtLink){ if(borrow) row.debt_id = lender.id; else if(paid !== oldPaid || oldBorrow) row.debt_id = paid; }
     let res;
     if(f.id) res = await writeTx("update", row, f.id);
     else res = await writeTx("insert", { ...row, user_id: currentUser.id });
@@ -1889,7 +1907,12 @@ async function saveTx(){
     if(f.id){ const i = tx.findIndex(x => x.id === f.id); if(i >= 0) tx[i] = res.data[0]; else tx.push(res.data[0]); }
     else tx.push(res.data[0]);
     if((!old || old.cat !== row.cat) && !borrow) rememberPicks([row], row.cat);   // you chose this category yourself (not Borrowed: that needs a person)
-    let loanOk = old && old.debt_id && old.type !== "Income" && amt !== oldAmt ? await adjustLoanPaid(old.debt_id, amt - oldAmt) !== false : true;
+    let loanOk = true;
+    if(paid && paid === oldPaid){ if(amt !== oldAmt && await adjustLoanPaid(paid, amt - oldAmt) === false) loanOk = false; }
+    else {
+      if(oldPaid && hasDebtLink && await adjustLoanPaid(oldPaid, -oldAmt) === false) loanOk = false;
+      if(paid && await adjustLoanPaid(paid, amt) === false) loanOk = false;
+    }
     // borrowed money: the loan's total follows this entry (same person: the difference; another person or no longer
     // Borrowed: off the old loan, onto the new one; a loan just made already holds the amount)
     if(hasDebtLink && oldBorrow && borrow && oldBorrow === lender.id){ if(await adjustLoanTotal(lender.id, amt - oldAmt) === false) loanOk = false; }
@@ -1902,6 +1925,7 @@ async function saveTx(){
     const lname = lender ? lender.name : "";
     toast(!loanOk ? "Saved, but the loan didn't update: check it in Loans"
         : borrow && (!old || oldBorrow !== lender.id || amt !== oldAmt) ? `Borrowed ${money(amt)} from ${lname} · ${money(loanLeft(lender))} to give back (in Loans)`
+        : paid && paid !== oldPaid ? stmtLoanMsg(owes.find(o => o.id === paid), amt)
         : f.id ? "Saved" : (isInc ? "Money in added · " : "Money out added · ") + money(amt));
   } finally { f.saving = false; if(btn) btn.disabled = false; }
 }
@@ -2009,6 +2033,22 @@ const LOAN_KINDS = [["EMI","🗓️"],["Loan","🏦"],["Borrowed","🤝"],["Cred
 const num = v => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
 function loanKind(o){ const k = (hasLoanCols && o.kind) || "Loan"; return LOAN_KINDS.find(x => x[0] === k) || LOAN_KINDS[1]; }
 function loanLeft(o){ return Math.max(0, Number(o.total_amount) - Number(o.paid_amount)); }
+// ---------- "which loan did you pay?": asked wherever you file money out as EMI/Debt, so Loans moves with it ----------
+// The answer (st.debt) is a loan's id, "" for "Not one of these", undefined while you haven't answered
+const EMI_CAT = "EMI/Debt";
+function openLoans(keep){ return owes.filter(o => loanLeft(o) > 0 || (keep && o.id === keep)); }
+function asksLoan(cat, type, keep){ return hasDebtLink && cat === EMI_CAT && type !== "Income" && openLoans(keep).length > 0; }
+function loanChipText(o){ return `${loanKind(o)[1]} ${esc(o.name)}${hasLoanCols && Number(o.emi_amount) > 0 ? " · " + money(o.emi_amount) : loanLeft(o) > 0 ? " · " + money(loanLeft(o)) + " left" : ""}`; }
+function loanPayHtml(st, fn){
+  return `<div class="field" data-loanask><span>Which EMI or debt did you pay?</span><div class="chips" style="flex-wrap:wrap;padding-top:0">
+      ${openLoans(st.debt).map(o => `<button type="button" class="chip ${st.debt === o.id ? "on" : ""}" onclick="${fn}('${esc(o.id)}')">${loanChipText(o)}</button>`).join("")}
+      <button type="button" class="chip ${st.debt === "" ? "on" : ""}" onclick="${fn}('')">Not one of these</button></div></div>`;
+}
+function showLoanAsk(){ const el = document.querySelector("#sheet [data-loanask]"); if(el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+function loanUnanswered(st, type){                       // true (and says so) while the question still needs your answer
+  if(!asksLoan(st.cat, type, st.debt) || st.debt !== undefined) return false;
+  toast("Tap the EMI or debt you paid, or Not one of these"); showLoanAsk(); return true;
+}
 // payments made towards a loan: linked by debt_id, or (before the database update) by the "EMI · name" note
 function loanPayments(o){
   return tx.filter(t => hasDebtLink ? t.debt_id === o.id && t.type !== "Income"
@@ -3247,8 +3287,8 @@ function askStmtLoan(pick){
   const el = $("stLoans"); if(!el) return;
   const sl = pick.seen && owes.find(o => o.id === pick.seen.debt_id);
   el.innerHTML = (sl ? `<div class="demo-bar" style="margin:0 0 10px">You already logged ${money(pick.seen.amt)} to ${esc(sl.name)} on ${esc(txDate(pick.seen).toLocaleDateString("en-IN", { day:"numeric", month:"short" }))}. If this is the same payment, tap Remove.</div>` : "")
-    + `<div class="field" style="margin:0 0 10px"><span>Which loan did you pay?</span><div class="chips" style="flex-wrap:wrap;padding-top:0">
-      ${pick.open.map(o => `<button class="chip ${pick.auto === o ? "on" : ""}" onclick="confirmStmt('EMI/Debt', '${esc(o.id)}')">${loanKind(o)[1]} ${esc(o.name)}${hasLoanCols && o.emi_amount ? " · " + money(o.emi_amount) : ""}</button>`).join("")}
+    + `<div class="field" style="margin:0 0 10px"><span>Which EMI or debt did you pay?</span><div class="chips" style="flex-wrap:wrap;padding-top:0">
+      ${pick.open.map(o => `<button class="chip ${pick.auto === o ? "on" : ""}" onclick="confirmStmt('EMI/Debt', '${esc(o.id)}')">${loanChipText(o)}</button>`).join("")}
       <button class="chip" onclick="confirmStmt('EMI/Debt', '')">Not one of these</button></div></div>`;
 }
 // confirms statement entry t (with the changes in row) as a payment towards loan o: one update links it and takes it out of
@@ -3591,8 +3631,8 @@ async function pickSmsCat(cat){
     }
     const open = owes.filter(o => loanLeft(o) > 0);
     if(cat === "EMI/Debt" && f.p.type !== "Income" && open.length){       // which loan was this?
-      $("sLoans").innerHTML = `<div class="field"><span>Which loan did you pay?</span><div class="chips" style="flex-wrap:wrap">
-        ${open.map(o => `<button class="chip" onclick="saveSmsLoan('${esc(o.id)}')">${loanKind(o)[1]} ${esc(o.name)}${hasLoanCols && o.emi_amount ? " · " + money(o.emi_amount) : ""}</button>`).join("")}
+      $("sLoans").innerHTML = `<div class="field"><span>Which EMI or debt did you pay?</span><div class="chips" style="flex-wrap:wrap">
+        ${open.map(o => `<button class="chip" onclick="saveSmsLoan('${esc(o.id)}')">${loanChipText(o)}</button>`).join("")}
         <button class="chip" onclick="saveSmsNone()">Not one of these</button></div></div>`;
       $("sLoans").scrollIntoView({ behavior: "smooth", block: "end" });
       return;
@@ -3949,6 +3989,7 @@ function showScanPayForm(p){
     <div class="muted" style="font-size:13px;word-break:break-all">${esc(p.pa)}</div>
     <div class="amount"><span>₹</span><input id="payAmt" type="text" inputmode="decimal" placeholder="0" value="${p.am ? esc(p.am) : ""}" autocomplete="off"></div>
     <div class="field"><span>Category</span><div class="cats" id="payCats"></div></div>
+    <div id="payLoan"></div>
     <label class="field"><span>Note (optional)</span><input class="input" id="payNote" placeholder="What is it for?" value="${esc(p.tn)}"></label>
     <div class="sheet-actions">
       <button class="btn btn-primary" onclick="payWith('phonepe')">Pay with PhonePe</button>
@@ -3959,10 +4000,12 @@ function showScanPayForm(p){
   paintPayCats();
   if(!p.am) setTimeout(() => $("payAmt") && $("payAmt").focus(), 250);
 }
-function pickPayCat(c){ payForm.cat = c; paintPayCats(); }
+function pickPayCat(c){ payForm.cat = c; paintPayCats(); if(asksLoan(c, "Expense")) showLoanAsk(); }
+function pickPayLoan(id){ payForm.debt = id; paintPayCats(); }
 function paintPayCats(){
   if(!$("payCats") || !payForm) return;
   $("payCats").innerHTML = catPickHtml("Expense", payForm.cat, "pickPayCat", payForm.guess);
+  $("payLoan").innerHTML = asksLoan(payForm.cat, "Expense") ? loanPayHtml(payForm, "pickPayLoan") : "";
 }
 // the payment you started, kept until you say whether it went through (on this device, also across a reload)
 let pendingPayMem = null;
@@ -3980,8 +4023,9 @@ function payWith(app){
   const amt = Math.round(parseFloat(String($("payAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
   if(!(amt > 0)){ toast("Enter the amount"); $("payAmt").focus(); return; }
   if(!f.cat){ toast("Pick a category"); return; }
+  if(loanUnanswered(f, "Expense")) return;
   const note = $("payNote").value.trim();
-  const pend = { pa: f.p.pa, pn: f.p.pn, name: f.name, amt, cat: f.cat, note, at: new Date().toISOString(), app, params: f.p.params };
+  const pend = { pa: f.p.pa, pn: f.p.pn, name: f.name, amt, cat: f.cat, debt: f.cat === EMI_CAT && f.debt || "", note, at: new Date().toISOString(), app, params: f.p.params };
   writePendingPay(pend);
   showPayConfirm(pend);
   const link = upiLink(f.p, amt, app, note);
@@ -3989,11 +4033,11 @@ function payWith(app){
 }
 function payAppName(app){ return { phonepe: "PhonePe", gpay: "Google Pay" }[app] || "your UPI app"; }
 function showPayConfirm(p){
-  const at = new Date(p.at);
+  const at = new Date(p.at), loan = p.debt ? owes.find(o => o.id === p.debt) : null;
   const dup = tx.find(t => t.type === "Expense" && Math.abs(Number(t.amt) - p.amt) < 0.01 && Math.abs(txDate(t) - at) < 2 * 3600e3);
   openSheet(`
     <div class="sheet-h"><h2>Did it go through?</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div style="font-size:15px">${money(p.amt)} to <b>${esc(p.name)}</b> · ${esc(p.cat)}</div>
+    <div style="font-size:15px">${money(p.amt)} to <b>${esc(p.name)}</b> · ${esc(p.cat)}${loan ? " · " + esc(loan.name) : ""}</div>
     <div class="muted" style="font-size:13px;margin-top:4px">Started ${esc(dayLabel(at))}, ${esc(timeLabel(at))} in ${esc(payAppName(p.app))}. Pay there, then come back here.</div>
     ${dup ? `<div class="demo-bar" style="margin:12px 0 0">You already have ${money(p.amt)} money out around this time (maybe from the bank SMS). Save only if this is a different payment.</div>` : ""}
     <label class="field"><span>Amount you paid (₹)</span><input class="input" id="pcAmt" inputmode="decimal" value="${esc(p.amt)}"></label>
@@ -4013,13 +4057,17 @@ async function confirmPendingPay(){
   if(!(amt > 0)){ toast("Enter the amount you paid"); $("pcAmt").focus(); return; }
   btn.disabled = true;
   try{
+    if(p.debt && !dataSettled) await dataReady;             // the loans must be loaded to move the right one
+    const loan = p.debt && hasDebtLink ? owes.find(o => o.id === p.debt) : null;
     const row = { user_id: currentUser.id, type: "Expense", cat: p.cat, note: tagNote(p.name + (p.note ? " · " + p.note : "") + " · UPI", payAcct), amt, created_at: p.at };
+    if(loan) row.debt_id = loan.id;
     const { data, error } = await writeTx("insert", row);
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data[0]) tx.push(data[0]);
     writePendingPay(null);
     rememberPicks([row], row.cat);
-    closeSheet(); renderAll(); toast(`Saved ${money(amt)} to ${p.name}`);
+    const loanOk = !loan || await adjustLoanPaid(loan.id, amt) !== false;
+    closeSheet(); renderAll(); toast(!loanOk ? "Saved, but the loan didn't update: check it in Loans" : loan ? stmtLoanMsg(loan, amt) : `Saved ${money(amt)} to ${p.name}`);
   } finally { if($("pcYes") === btn) btn.disabled = false; }
 }
 function cancelPendingPay(){ writePendingPay(null); closeSheet(); toast("Not saved"); }
@@ -4130,12 +4178,14 @@ function paintSendPeople(){
       <button class="rm" onclick="forgetPayee(${i})" aria-label="Remove">✕</button></div>`).join("")}</div></div>` : "";
 }
 // the category is one line ("Sent to People" is picked for you); Change opens the full list
-function pickSendCat(c){ sendForm.cat = c; sendForm.open = false; paintSendCats(); }
+function pickSendCat(c){ sendForm.cat = c; sendForm.open = false; paintSendCats(); if(asksLoan(c, "Expense")) showLoanAsk(); }
+function pickSendLoan(id){ sendForm.debt = id; paintSendCats(); }
 function paintSendCats(){
   const box = $("sendCats"); if(!box || !sendForm) return;
   if(!sendForm.open){
     const c = OUT_CATS.find(x => x[0] === sendForm.cat) || ["Sent to People", "💸"];
-    box.className = ""; box.innerHTML = `<div class="gap-row" style="padding:4px 2px"><span>${c[1]} ${esc(c[0])}</span><button class="link" onclick="sendForm.open=true;paintSendCats()">Change</button></div>`;
+    box.className = ""; box.innerHTML = `<div class="gap-row" style="padding:4px 2px"><span>${c[1]} ${esc(c[0])}</span><button class="link" onclick="sendForm.open=true;paintSendCats()">Change</button></div>`
+      + (asksLoan(sendForm.cat, "Expense") ? loanPayHtml(sendForm, "pickSendLoan") : "");
     return;
   }
   box.className = "cats";
@@ -4163,9 +4213,10 @@ function sendWith(app){
   const amt = Math.round(parseFloat(String($("sendAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
   if(!(amt > 0)){ toast("Enter the amount"); $("sendAmt").focus(); return; }
   if(!sendForm.cat){ toast("Pick a category"); return; }
+  if(loanUnanswered(sendForm, "Expense")) return;
   if(to.phone && app === "upi"){ toast("For a mobile number, use PhonePe or Google Pay"); return; }
   const typed = $("sendName").value.trim(), dest = to.upi || to.phone, name = typed || dest, note = $("sendNote").value.trim();
-  const pend = { pa: to.upi || "", phone: to.phone || "", pn: typed, name, amt, cat: sendForm.cat, note, at: new Date().toISOString(), app, params: [] };
+  const pend = { pa: to.upi || "", phone: to.phone || "", pn: typed, name, amt, cat: sendForm.cat, debt: sendForm.cat === EMI_CAT && sendForm.debt || "", note, at: new Date().toISOString(), app, params: [] };
   rememberPayee(typed, dest);
   writePendingPay(pend);
   showPayConfirm(pend);
