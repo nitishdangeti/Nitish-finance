@@ -255,6 +255,13 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 .cat{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px 9px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);font-size:11.5px;line-height:1.2;text-align:center;color:var(--muted)}
 .cat .em{font-size:22px}
+.cat-h{grid-column:1/-1;font-size:12.5px;color:var(--muted);margin-top:6px}
+.cat-h:first-child{margin-top:0}
+.cat-add{border-style:dashed;color:var(--green)}
+.cat-new{grid-column:1/-1;padding:12px;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.nc-icons{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0}
+.nc-icons button{font-size:20px;padding:6px 0;border-radius:10px;border:1px solid transparent}
+.nc-icons button.on{border-color:var(--green);background:var(--green-soft)}
 .cat.on{border-color:var(--green);background:var(--green-soft);color:var(--text)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sheet-actions{display:flex;flex-direction:column;gap:10px;margin-top:20px}
@@ -517,6 +524,91 @@ function catMeta(name, type){
   return { name: name || "Other", icon:"📦", color:"#94A3B8" };
 }
 
+// ---------- your own categories ----------
+// Made with "＋ New" wherever the app asks for a category, or in Settings. Kept with your login ("cats": [{ n, ic, t }],
+// t = "Expense" / "Income"), so the phone and the laptop agree. They sit in OUT_CATS / IN_CATS like the built-in ones, so
+// charts, Sort out Other, imports and the learning ("this payee was Gym last time") all know them.
+const BASE_OUT = OUT_CATS.slice(), BASE_IN = IN_CATS.slice();
+const CAT_ICONS = ["🏷️","🏋️","👶","🐶","🎮","📱","🔧","🏥","🧺","🍺","🍗","🥤","🚌","✈️","🏫","🙏","💍","👕","🪑","💡","🎂","🎥","💼","💵"];
+const CAT_COLS = ["#22D3EE","#A3E635","#FB7185","#C084FC","#FBBF24","#34D399","#F472B6","#818CF8"];
+function ownCats(type){ return (Array.isArray(userMeta().cats) ? userMeta().cats : []).filter(c => c && c.n && (!type || c.t === type)); }
+function syncCats(){
+  const key = JSON.stringify(userMeta().cats || []); if(syncCats.key === key) return;
+  syncCats.key = key;
+  const fill = (list, base, type) => { const own = ownCats(type).filter(c => !base.some(b => b[0] === c.n)).map((c, i) => [c.n, c.ic || "🏷️", CAT_COLS[i % CAT_COLS.length]]);
+    list.splice(0, list.length, ...base.slice(0, -1), ...own, base[base.length - 1]); };   // "Other" stays last
+  fill(OUT_CATS, BASE_OUT, "Expense"); fill(IN_CATS, BASE_IN, "Income");
+  guessLearned.cache = null;
+}
+async function saveOwnCats(change){                         // change: list → new list, made on the newest copy of your login
+  try{ const r = typeof sb.auth.getUser === "function" ? await sb.auth.getUser() : null; if(r && r.data && r.data.user && currentUser && r.data.user.id === currentUser.id) currentUser = r.data.user; }catch(e){}
+  const cats = change(ownCats());
+  let res; try{ res = await sb.auth.updateUser({ data: { cats } }); }catch(e){ res = { error: { message: "check your connection" } }; }
+  if(res.error){ toast("Couldn't save the category: " + res.error.message); return false; }
+  if(res.data && res.data.user) currentUser = res.data.user;
+  else currentUser.user_metadata = { ...(currentUser.user_metadata || {}), cats };
+  syncCats(); return true;
+}
+// the category buttons, the same everywhere: what you most likely want first, then your own, then every built-in one.
+// fn: the name of the function that gets the category you tap
+function catPickHtml(type, sel, fn, guess){
+  syncCats();
+  const list = type === "Income" ? IN_CATS : OUT_CATS, base = type === "Income" ? BASE_IN : BASE_OUT, own = list.filter(c => !base.some(b => b[0] === c[0]));
+  const btn = ([n, ic], tag) => `<button type="button" class="cat ${n === sel ? "on" : ""}" onclick="${fn}(${esc(JSON.stringify(n))})"><span class="em">${ic}</span>${esc(n)}${tag ? `<small style="color:var(--green);font-size:10px">suggested</small>` : ""}</button>`;
+  const since = Date.now() - 120 * 864e5, n = {};
+  tx.forEach(t => { if((t.type === "Income") === (type === "Income") && !t.needs_review && txDate(t) >= since) n[t.cat] = (n[t.cat] || 0) + 1; });
+  const used = list.filter(c => n[c[0]] && c[0] !== "Other" && c[0] !== NOT_COUNTED && c[0] !== guess).sort((a, b) => n[b[0]] - n[a[0]]);
+  const g = list.find(c => c[0] === guess && guess !== "Other"), top = [...(g ? [g] : []), ...used].slice(0, 4);
+  const head = t => `<div class="cat-h">${t}</div>`;
+  return (top.length ? head(g ? "Suggested and used most" : "Used most") + top.map(c => btn(c, c === g)).join("") : "")
+    + head("Your categories") + own.map(c => btn(c)).join("")
+    + `<button type="button" class="cat cat-add" onclick="openNewCat(this,'${type === "Income" ? "Income" : "Expense"}',${fn})"><span class="em">＋</span>New</button>`
+    + head("All categories") + base.map(c => btn(c)).join("");
+}
+// the small form for a new category, right where you are (a sheet of its own would lose what you typed)
+let newCat = null;
+function openNewCat(at, type, done){
+  const old = $("ncBox"); if(old) old.remove();
+  newCat = { type, done, ic: CAT_ICONS[0] };
+  at.insertAdjacentHTML("afterend", `<div class="cat-new" id="ncBox">
+    <input class="input" id="ncName" maxlength="24" placeholder="${type === "Income" ? "Name, e.g. Album sales" : "Name, e.g. Gym"}" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();addNewCat()}">
+    <div class="nc-icons" id="ncIcons">${CAT_ICONS.map((ic, i) => `<button type="button" class="${i ? "" : "on"}" onclick="pickNewCatIcon(this)">${ic}</button>`).join("")}</div>
+    <div class="row2"><button type="button" class="btn btn-primary btn-sm" id="ncAdd" onclick="addNewCat()">Add</button><button type="button" class="btn btn-soft btn-sm" onclick="$('ncBox').remove()">Cancel</button></div></div>`);
+  $("ncName").focus();
+}
+function pickNewCatIcon(b){ newCat.ic = b.textContent; [...$("ncIcons").children].forEach(x => x.classList.toggle("on", x === b)); }
+async function addNewCat(){
+  const f = newCat, btn = $("ncAdd"); if(!f || !btn || btn.disabled) return;
+  const name = $("ncName").value.replace(/[·<>"]/g, " ").replace(/\s+/g, " ").trim();
+  if(!name){ toast("Type a name for the category"); $("ncName").focus(); return; }
+  const same = c => c[0].toLowerCase() === name.toLowerCase(), have = (f.type === "Income" ? IN_CATS : OUT_CATS).find(same);
+  if(!have && ownCats().length >= 60){ toast("That's 60 categories already. Remove one in Settings first"); return; }
+  if(!have){
+    btn.disabled = true;
+    const ok = await saveOwnCats(l => l.some(c => c.t === f.type && c.n.toLowerCase() === name.toLowerCase()) ? l : [...l, { n: name, ic: f.ic, t: f.type }]);
+    if(btn.isConnected) btn.disabled = false;
+    if(!ok) return;
+  }
+  if(!btn.isConnected || newCat !== f) return;               // the sheet was closed meanwhile: it's in the list for next time
+  $("ncBox").remove();
+  toast(have ? `You already have ${have[0]}` : `${name} added`);
+  f.done(have ? have[0] : name);
+}
+function openCatSettings(){
+  syncCats();
+  const row = c => `<div class="gap-row"><span>${c.ic || "🏷️"} <b>${esc(c.n)}</b></span><button class="link" style="color:var(--red)" onclick="armThen(this, () => removeOwnCat(${esc(JSON.stringify(c.n))}, '${c.t === "Income" ? "Income" : "Expense"}'))">Remove</button></div>`;
+  const part = (type, title) => `<div class="section-t">${title}</div>${ownCats(type).map(row).join("") || `<div class="muted" style="font-size:13.5px;padding:4px 2px 8px">None yet.</div>`}
+    <button class="btn btn-soft btn-sm" style="margin-top:8px" onclick="openNewCat(this,'${type}',openCatSettings)">＋ New category</button>`;
+  openSheet(`
+    <div class="sheet-h"><h2>Your categories</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:13.5px">They show wherever you pick a category. Use one for a payee once, and the app suggests it the next time you pay them.</div>
+    ${part("Expense", "Money out")}${part("Income", "Money in")}
+    <div class="muted" style="font-size:12.5px;margin-top:14px">Removing a category doesn't change entries already saved with it.</div>`);
+}
+async function removeOwnCat(name, type){
+  if(await saveOwnCats(l => l.filter(c => !(c.n === name && c.t === type)))){ openCatSettings(); renderAll(); toast(`${name} removed`); }
+}
+
 // ---------- state ----------
 let tx = [], clients = [], owes = [], currentUser = null;
 let view = "home";
@@ -577,7 +669,7 @@ function go(v){
 function renderView(v){
   ({ home:renderHome, activity:renderActivity, clients:renderClients, loans:renderLoans, more:renderMore, import:renderImport }[v] || renderHome)();
 }
-function renderAll(){ renderView(view); updateBadge(); }
+function renderAll(){ syncCats(); renderView(view); updateBadge(); }
 function updateBadge(){
   const b = $("homeBadge"); if(!b) return;
   const n = (typeof inboxItems === "function" ? inboxItems().length : 0) + tx.filter(t => t.needs_review).length;
@@ -678,7 +770,7 @@ function showResetScreen(){
 }
 async function onLoggedIn(user){
   if(recovering){ showResetScreen(); return; }          // a reset link: new password first, then the app
-  currentUser = user;
+  currentUser = user; syncCats();
   if(lockCfg() && !justTypedPassword) showLock();        // app lock: before anything shows (a password just typed is enough)
   justTypedPassword = false;
   const gen = sessionGen;
@@ -1455,7 +1547,7 @@ function sortOtherGroupHtml(g, sug){
     <div class="so-a">
       <select class="input" aria-label="Category for ${esc(g.name)}" onchange="pickSortOther(${k}, this)" ${off ? "disabled" : ""}>
         <option value="" ${pick ? "" : "selected"}>Choose a category…</option>
-        ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : !sug && c === otherDefault(g) ? " (for a person)" : ""}</option>`).join("")}</select>
+        ${list.map(([c, ic]) => `<option value="${esc(c)}" ${c === pick ? "selected" : ""}>${ic} ${esc(c)}${c === sug ? " (suggested)" : !sug && c === otherDefault(g) ? " (for a person)" : ""}</option>`).join("")}<option value="__new">＋ New category…</option></select>
       <button class="btn btn-primary btn-sm so-apply" ${off || !pick ? "disabled" : ""} onclick="applySortOther(${k})">${saving ? "Saving…" : "Apply"}</button></div>
     <details ${st.open.has(g.key) ? "open" : ""} ontoggle="sortOther.open[this.open ? 'add' : 'delete'](${k})"><summary>See ${cnt === 1 ? "the entry" : "all " + cnt}</summary>
       ${items.slice(0, 30).map(t => `<div class="so-e"><span>${esc(date(t))} · ${esc(t.note || "No note")}</span><b>${money(t.amt)}</b></div>`).join("")}
@@ -1463,6 +1555,12 @@ function sortOtherGroupHtml(g, sug){
   </div>`;
 }
 function pickSortOther(key, sel){
+  if(sel.value === "__new"){
+    const g = otherGroups().find(x => x.key === key); if(!g) return;
+    sel.value = sortOtherPick(g, otherSuggest(g));
+    openNewCat(sel.closest(".so-a"), g.type === "Income" ? "Income" : "Expense", c => { sortOther.picks.set(key, c); paintSortOther(); });
+    return;
+  }
   sortOther.picks.set(key, sel.value);
   const b = sel.closest(".so-g").querySelector(".so-apply");
   if(b) b.disabled = !sel.value || sortOther.busy.has(key) || sortOther.all;
@@ -1730,9 +1828,8 @@ function openTx(id, preset){
 function paintTxForm(){
   const f = txForm;
   $("txSeg").innerHTML = `<button class="${f.type === "Expense" ? "on out" : ""}" onclick="setTxType('Expense')">Money out</button><button class="${f.type === "Income" ? "on in" : ""}" onclick="setTxType('Income')">Money in</button>`;
-  const list = f.type === "Income" ? IN_CATS : OUT_CATS;
   if($("txAcct")) $("txAcct").innerHTML = acctPickHtml(f.acct, "pickTxAcct");
-  $("txCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${f.cat === n ? "on" : ""}" onclick="txForm.cat=${esc(JSON.stringify(n))};paintTxForm()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+  $("txCats").innerHTML = catPickHtml(f.type, f.cat, "pickTxCat");
   $("txIncome").innerHTML = f.type !== "Income" ? "" : f.cat === BORROW_CAT ? borrowPickHtml(f, "tx", "pickTxLender") : `
     <div class="row2">
       <label class="field"><span>Client</span><select class="input" id="txClient" onchange="txForm.client=this.value">
@@ -1741,6 +1838,7 @@ function paintTxForm(){
     </div>`;
 }
 function pickTxLender(id){ const v = $("txLender"); if(v) txForm.lenderName = v.value; txForm.lender = id; paintTxForm(); if(id === "new" && $("txLender")) $("txLender").focus(); }
+function pickTxCat(c){ txForm.cat = c; paintTxForm(); }
 function pickTxAcct(a){ txForm.acct = a; paintTxForm(); }
 function setTxType(type){
   txForm.type = type;
@@ -2204,6 +2302,7 @@ function renderMore(){
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
       <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
       <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>${esc(accounts().join(" and ") || "Your bank")} balance${accounts().length > 1 ? "s" : ""} · finds payments the SMS missed</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openCatSettings()"><span class="ico">🏷️</span><span class="t"><b>Your categories</b><small>${ownCats().length ? esc(ownCats().slice(0, 4).map(c => c.n).join(", ")) + (ownCats().length > 4 ? "…" : "") : "Make your own, like Gym or Kids"}</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openLockSettings()"><span class="ico">🔒</span><span class="t"><b>App lock</b><small>${lockCfg() ? "On: PIN" + (lockCfg().cred ? " and Face ID" : "") : "Off: anyone with your unlocked phone can open it"}</small></span><span class="chev">${lockCfg() ? "On" : "Off"}</span></button>
       <button class="li" onclick="openBanks()"><span class="ico">🏦</span><span class="t"><b>Your banks</b><small>${userBanks().set ? esc(userBanks().main.join(", ")) + (savingsBank() ? " · savings " + esc(savingsBank()) : "") : "Not set up yet"}</small></span><span class="chev">›</span></button>
     </div>
@@ -2393,7 +2492,9 @@ async function loadPdfAndParse(buf, password){
 function guessCategory(desc, type){
   // 1. what you most often called this payee before (same money in / out), 2. keyword rules as whole words,
   // 3. the same rules allowing for a name the bank cut short ("Ramesh Pan Sho" = pan shop). Unknown is "Other", income too.
-  return guessLearned(desc, type) || guessByRules(desc, type) || "Other";
+  const d = " " + String(desc || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ") + " ";
+  const own = ownCats(type === "Income" ? "Income" : "Expense").find(c => c.n.length > 2 && d.includes(" " + c.n.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim() + " "));   // "Gold Gym" → your Gym
+  return guessLearned(desc, type) || (own ? own.n : "") || guessByRules(desc, type) || "Other";
 }
 // the keyword rules, longest phrase first across all categories ("youtube premium" before "emi"); built once
 function guessRules(){
@@ -2779,7 +2880,7 @@ function renderImportPreview(rows){
           <select class="input" id="imp-type-${i}" onchange="impLoanToggle(${i})"><option value="Expense" ${r.type === "Expense" ? "selected" : ""}>Money out</option><option value="Income" ${r.type === "Income" ? "selected" : ""}>Money in</option></select>
           <input class="input" id="imp-amt-${i}" inputmode="decimal" value="${esc(r.amount)}">
         </div>
-        <select class="input" id="imp-cat-${i}" style="margin-top:8px" onchange="impLoanToggle(${i})">${allCats.map(c => `<option ${r.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <select class="input" id="imp-cat-${i}" style="margin-top:8px" data-was="${esc(r.cat)}" onchange="impCatPick(${i})">${allCats.map(c => `<option ${r.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__new">＋ New category…</option></select>
         ${open.length ? `<select class="input ${emi ? "" : "hidden"}" id="imp-loan-${i}" style="margin-top:8px" aria-label="Which loan this pays" onchange="impLoanToggle(${i})"><option value="">Not linked to a loan</option>${open.map(o => `<option value="${esc(o.id)}" ${o.id === ln ? "selected" : ""}>${loanKind(o)[1]} Pays ${esc(o.name)}${hasLoanCols && o.emi_amount ? " · " + money(o.emi_amount) : ""}</option>`).join("")}</select>` : ""}
       </div>
     </div>`; }).join("");
@@ -2790,6 +2891,15 @@ function impLoanToggle(i){
   const show = $(`imp-cat-${i}`).value === "EMI/Debt" && $(`imp-type-${i}`).value === "Expense";
   s.classList.toggle("hidden", !show);
   if($(`imp-rv-${i}`)) $(`imp-rv-${i}`).classList.toggle("hidden", show && !!s.value);
+}
+function impCatPick(i){
+  const s = $(`imp-cat-${i}`);
+  if(s.value !== "__new"){ s.dataset.was = s.value; impLoanToggle(i); return; }
+  s.value = s.dataset.was;
+  openNewCat(s, $(`imp-type-${i}`).value === "Income" ? "Income" : "Expense", c => {
+    document.querySelectorAll('select[id^="imp-cat-"]').forEach(x => { if(![...x.options].some(o => o.value === c)) x.add(new Option(c, c), x.options.length - 1); });   // every row can use it
+    s.value = s.dataset.was = c; impLoanToggle(i);
+  });
 }
 let importingNow = false;   // "Import selected" is saving: a second tap must not save the statement twice
 // an SBI / Canara statement ends with the bank's own balance: that becomes this account's balance on that day, unless
@@ -3085,7 +3195,7 @@ function statementReviewHtml(){
 let stmtForm = null;
 function openStmtReview(id){
   const t = tx.find(x => x.id === id); if(!t) return;
-  stmtForm = { id, type: t.type, cat: t.cat, saving: false };
+  stmtForm = { id, type: t.type, cat: t.cat, guess: t.cat, saving: false };
   const isIn = t.type === "Income", list = isIn ? IN_CATS : OUT_CATS;
   openSheet(`
     <div class="sheet-h"><h2>What was this for?</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
@@ -3113,8 +3223,7 @@ function paintStmtType(){
   $("stSeg").innerHTML = ["Expense","Income"].map(k => `<button class="${stmtForm.type === k ? "on " + (k === "Expense" ? "out" : "in") : ""}" onclick="setStmtType('${k}')">${k === "Expense" ? "Money out" : "Money in"}</button>`).join("");
 }
 function paintStmtCats(current){
-  const list = stmtForm.type === "Income" ? IN_CATS : OUT_CATS;
-  $("stCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${n === current ? "on" : ""}" onclick="pickStmtCat(${esc(JSON.stringify(n))})"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+  $("stCats").innerHTML = catPickHtml(stmtForm.type, current, "pickStmtCat", stmtForm.guess);
   if($("stLoans")) $("stLoans").innerHTML = "";          // a new category or type: the loan question goes until Accept asks again
 }
 // a statement entry saved as EMI/Debt is a payment towards a loan. null: nothing to link (not EMI/Debt, money in, already
@@ -3445,9 +3554,9 @@ function refreshSmsSheet(){
   paintSmsExtras(); paintSmsCats();
 }
 function paintSmsCats(){
-  const f = smsForm, list = f.p.type === "Income" ? IN_CATS : OUT_CATS;
+  const f = smsForm;
   const sug = f.guess && f.guess !== "Other" ? f.guess : "";
-  $("sCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${n === sug ? "on" : ""}" onclick="pickSmsCat(${esc(JSON.stringify(n))})"><span class="em">${ic}</span>${esc(n)}${n === sug ? `<small style="color:var(--green);font-size:10px">suggested</small>` : ""}</button>`).join("");
+  $("sCats").innerHTML = catPickHtml(f.p.type, sug, "pickSmsCat", sug);
 }
 function smsNote(){
   const f = smsForm, extra = ($("sNote") && $("sNote").value.trim()) || "";
@@ -3832,7 +3941,7 @@ let payForm = null;
 function showScanPayForm(p){
   const name = titleCase(p.pn) || p.pa;
   const guess = guessCategory(name + " · UPI", "Expense");
-  payForm = { p, name, cat: guess === "Other" ? "" : guess };
+  payForm = { p, name, cat: guess === "Other" ? "" : guess, guess };
   openSheet(`
     <div class="sheet-h"><h2>Pay ${esc(name)}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
     <div class="muted" style="font-size:13px;word-break:break-all">${esc(p.pa)}</div>
@@ -3848,9 +3957,10 @@ function showScanPayForm(p){
   paintPayCats();
   if(!p.am) setTimeout(() => $("payAmt") && $("payAmt").focus(), 250);
 }
+function pickPayCat(c){ payForm.cat = c; paintPayCats(); }
 function paintPayCats(){
   if(!$("payCats") || !payForm) return;
-  $("payCats").innerHTML = OUT_CATS.map(([n, ic]) => `<button class="cat ${payForm.cat === n ? "on" : ""}" onclick="payForm.cat=${esc(JSON.stringify(n))};paintPayCats()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+  $("payCats").innerHTML = catPickHtml("Expense", payForm.cat, "pickPayCat", payForm.guess);
 }
 // the payment you started, kept until you say whether it went through (on this device, also across a reload)
 let pendingPayMem = null;
@@ -4018,6 +4128,7 @@ function paintSendPeople(){
       <button class="rm" onclick="forgetPayee(${i})" aria-label="Remove">✕</button></div>`).join("")}</div></div>` : "";
 }
 // the category is one line ("Sent to People" is picked for you); Change opens the full list
+function pickSendCat(c){ sendForm.cat = c; sendForm.open = false; paintSendCats(); }
 function paintSendCats(){
   const box = $("sendCats"); if(!box || !sendForm) return;
   if(!sendForm.open){
@@ -4026,7 +4137,7 @@ function paintSendCats(){
     return;
   }
   box.className = "cats";
-  box.innerHTML = OUT_CATS.map(([n, ic]) => `<button class="cat ${sendForm.cat === n ? "on" : ""}" onclick="sendForm.cat=${esc(JSON.stringify(n))};sendForm.open=false;paintSendCats()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
+  box.innerHTML = catPickHtml("Expense", sendForm.cat, "pickSendCat");
 }
 function pickPayee(i){
   const x = readPayees()[i]; if(!x || !$("sendTo")) return;
