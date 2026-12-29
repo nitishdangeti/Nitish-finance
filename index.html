@@ -130,9 +130,14 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke
 .hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .eye{flex-shrink:0;font-size:12px;font-weight:600;color:#B9C4D0;background:rgba(11,15,20,.45);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 11px}
 .secret{letter-spacing:.06em;cursor:pointer}
-.mini-acct{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;margin:-4px 0 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:13px;color:#B9C4D0}
-.mini-acct b{color:var(--text);font-weight:600}
-.mini-acct b.neg{color:var(--red)}
+.accts{margin:6px 0 8px}
+.acct{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.acct:last-child{border-bottom:0}
+.acct b{font-size:16px}
+.acct small{display:block;font-size:12.5px;color:#B9C4D0;margin-top:2px}
+.acct-r{text-align:right;min-width:0}
+.acct-r strong{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.acct-r strong.neg{color:var(--red)}
 
 /* donut + legend */
 .donut-wrap{display:flex;align-items:center;gap:16px}
@@ -470,8 +475,8 @@ const EXTRA_CAT_RULES = [
 const PAY_TYPES = ["Advance","Partial","Final","Full","Other"];
 const NOT_COUNTED = "Self Transfer";   // moving money between your own accounts is not income or spending
 // Each login picks its own banks (kept with the login, so phone and laptop agree):
-//   main    = the banks counted in Balance, together with cash ("Kotak", "SBI + HDFC")
-//   savings = one account kept apart as emergency savings: its own balance, never added to Balance ("" = none)
+//   main    = the banks you spend from ("Kotak", "SBI", "Canara"). Each one has its own balance: they are never added up
+//   savings = one account kept apart as emergency savings: its own balance too, and left out of Money in / out ("" = none)
 // A transaction is in savings when its note names that bank last ("… · Union", how SMS and imports save it).
 // A login that saved balances before banks could be chosen is Kotak + Union savings, as it always was.
 function userBanks(){
@@ -488,7 +493,24 @@ function mainLabel(){ const m = userBanks().main; return m.length ? m.join(" + "
 function mainTag(){ return userBanks().main[0] || ""; }                                              // the bank a main-pot note names
 function inSavings(t){ const sv = savingsBank(); return !!sv && bankOf(t.note) === sv; }
 // pot: undefined = every account (charts), "main" = Balance (all but savings), "savings" = the savings account only
-function inPot(t, pot){ return !pot || (pot === "savings" ? inSavings(t) : !inSavings(t)); }
+// or one account by its name ("Kotak", "Canara"): what that account's own balance is made of
+function inPot(t, pot){ return !pot || (pot === "savings" ? inSavings(t) : pot === "main" ? !inSavings(t) : acctOf(t) === pot); }
+function accounts(){ const b = userBanks(); return [...new Set([...b.main, b.savings].filter(Boolean))]; }
+// the account an entry belongs to: the bank its note names; a note that names none is your first bank. "" = it is tagged
+// with a bank that isn't one of yours, so it moves none of your balances
+function acctOf(t){ return noteAcct(t.note); }
+function noteAcct(note){
+  const list = accounts(), b = bankOf(note); if(list.includes(b)) return b;
+  const parts = String(note || "").split(" · "), last = parts[parts.length - 1].trim();
+  return parts.length > 1 && BANKS.some(([n]) => n === last) ? "" : list[0] || "";
+}
+// the note, saying which account it is ("Lunch · Canara")
+function tagNote(note, acct){
+  if(!acct || (noteAcct(note) === acct && userBanks().main.length < 2) || String(note).endsWith(" · " + acct)) return note;
+  const plain = stripBankTag(note) || "No description";
+  return noteAcct(plain) === acct && userBanks().main.length < 2 ? plain : plain + " · " + acct;
+}
+function acctPickHtml(sel, onPick){ return accounts().map(a => `<button class="${a === sel ? "on" : ""}" onclick='${onPick}(${esc(JSON.stringify(a))})'>${esc(a)}</button>`).join(""); }
 function catMeta(name, type){
   const lists = type === "Income" ? [IN_CATS, OUT_CATS] : [OUT_CATS, IN_CATS];
   for(const l of lists){ const c = l.find(x => x[0] === name); if(c) return { name:c[0], icon:c[1], color:c[2] }; }
@@ -837,7 +859,17 @@ function monthMoved(y, m, pot){
 // The running balance starts on 1 Dec 2026 (ASK_FROM) with the starting balance you set (what was in your banks that
 // day, 0 if not set): the app can't know the money you had before it, so older months don't carry into it.
 function userMeta(){ return (currentUser && currentUser.user_metadata) || {}; }
-function startBalance(){ return anchoredStart(userMeta().start_balance, "main"); }
+// the balance you typed for one account. Kept per bank in "balances"; before that, one figure for the main bank and one
+// for savings (the main one counts only with the savings one beside it: a single older figure was for all banks together)
+function savedBalance(a){
+  const m = userMeta(), b = userBanks(), sv = m.savings_balance;
+  if(m.balances && m.balances[a]) return m.balances[a];
+  if(b.savings === a) return sv && (sv.bank || "Union") === a ? sv : null;
+  return b.main.length === 1 && b.main[0] === a && (!b.savings || sv) ? m.start_balance || null : null;
+}
+function acctSet(a){ return !!savedBalance(a); }
+function acctStart(a){ return anchoredStart(savedBalance(a), a); }                       // its balance on 30 Nov 2026
+function acctNow(a){ return Math.round((acctStart(a) + netSinceStart(a)) * 100) / 100; }  // what it should show today
 // A balance you type is what the bank showed at that moment (set_at), so it already holds every payment up to then.
 // The 1 Dec figure is worked out from it each time: an entry dated before that moment, added, changed or deleted
 // afterwards (a statement import, Sort out Other, a late manual entry) can't move Balance away from the bank figure.
@@ -862,23 +894,13 @@ function anchoredStart(s, pot){
   }
   return Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0;
 }
-// the savings account's balance on 30 Nov 2026 (kept with your login like the main one); no savings account: 0
-function savingsStart(){
-  if(!savingsBank()) return 0;
-  return anchoredStart(userMeta().savings_balance, "savings");
-}
-function savingsSet(){ return !savingsBank() || !!userMeta().savings_balance; }
-// Kotak's own 30 Nov balance. The single figure entered before Union was kept apart was for all banks together
-// (Union included), so it is not used for Kotak: Kotak counts only once both 30 Nov balances are entered.
-function mainStartSet(){ return startBalanceSet() && savingsSet(); }
-function mainStart(){ return mainStartSet() ? startBalance() : 0; }
 // money brought into month (y, m): the starting balance plus counted money in minus money out from 1 Dec 2026 up to
 // the 1st of (y, m). One pass over tx; n = how many entries that covers. A month before Dec 2026 stands on its own (old).
-// pot "main" (Balance) or "savings" (Union). Money moved between your own accounts counts here, in the account it moved.
-function carryBefore(y, m, pot = "main"){
+// pot = one account ("Kotak", "Union"). Money moved between your own accounts counts here, in the account it moved.
+function carryBefore(y, m, pot){
   const start = new Date(y, m, 1).getTime(), from = ASK_FROM.getTime();
   if(start < from) return { sum: 0, n: 0, old: true };
-  let sum = pot === "savings" ? savingsStart() : mainStart(), n = 0;
+  let sum = acctStart(pot), n = 0;
   for(const t of tx){
     if(t.needs_review || !inPot(t, pot)) continue;
     const d = txDate(t).getTime(); if(!(d >= from && d < start)) continue;   // before the start, this month or later
@@ -886,9 +908,6 @@ function carryBefore(y, m, pot = "main"){
   }
   return { sum: Math.round(sum * 100) / 100, n, old: false, first: start === from };
 }
-function balanceBefore(y, m){ return carryBefore(y, m).sum; }
-// has the November balance been entered (0 is a real answer too)?
-function startBalanceSet(){ return !!(currentUser && currentUser.user_metadata && currentUser.user_metadata.start_balance); }
 // what the app has recorded for a pot from 1 Dec 2026 to the end of this month (the same entries Balance adds up)
 function netSinceStart(pot){
   const from = ASK_FROM.getTime(), now = new Date(), to = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
@@ -901,22 +920,19 @@ function netSinceStart(pot){
   return Math.round(sum * 100) / 100;
 }
 // You type what each bank app shows right now; the app works out where it stood on 30 Nov from what it has recorded,
-// so Balance shows exactly that today and moves with every entry after.
+// so that bank shows exactly that today and moves with every entry after.
 function openStartBalance(){
   if(!userBanks().set){ openBanks(true); return; }                 // pick your banks first
-  const sv = savingsBank(), ml = mainLabel();
-  const both = mainStartSet();
-  const kNow = both ? Math.round((mainStart() + netSinceStart("main")) * 100) / 100 : "";
-  const uNow = savingsSet() ? Math.round((savingsStart() + netSinceStart("savings")) * 100) / 100 : "";
+  const list = accounts();
   const waiting = inboxItems().length + tx.filter(t => t.needs_review && txDate(t) >= ASK_FROM).length;   // bank SMS + statement entries not yet approved
   openSheet(`
     <div class="sheet-h"><h2>Your bank balances</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open ${userBanks().main.length > 1 || sv ? "each bank app" : "your bank app"} and type what it shows <b>right now</b>. Your <b>Balance</b> on Home is <b>${esc(ml)} and cash</b>${sv ? ` only. <b>${esc(sv)}</b> is your emergency savings, shown on its own and never added to Balance` : ""}. If the app doesn't match, it shows what's missing.
-      <div style="margin-top:6px">Your banks: <b>${esc(ml)}</b>${sv ? ` · savings <b>${esc(sv)}</b>` : ""} · <button class="link" onclick="openBanks()">Change</button></div></div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:12px">Open ${list.length > 1 ? "each bank app" : "your bank app"} and type what it shows <b>right now</b>.${list.length > 1 ? " Each bank keeps its own balance: they are never added together." : ""} If the app doesn't match, it shows what's missing.
+      <div style="margin-top:6px">Your banks: <b>${esc(list.join(", "))}</b> · <button class="link" onclick="openBanks()">Change</button></div></div>
     ${waiting ? `<div class="demo-bar" style="margin:0 0 12px">${waiting} payment${waiting > 1 ? "s are" : " is"} waiting for review on Home. Approve or delete ${waiting > 1 ? "them" : "it"} first, then enter your balances.</div>` : ""}
-    <label class="field"><span>${esc(ml)} + cash now (₹)</span><input id="sbAmt" class="input" inputmode="decimal" value="${esc(kNow)}" placeholder="e.g. 25000"></label>
-    ${sv ? `<label class="field"><span>${esc(sv)} (emergency savings) now (₹)</span><input id="svAmt" class="input" inputmode="decimal" value="${esc(uNow)}" placeholder="e.g. 10000"></label>` : ""}
-    <button class="btn btn-primary" id="sbSave" style="width:100%" onclick="saveStartBalance()">Save</button>`);
+    ${list.map((a, i) => `<label class="field"><span>${esc(a)}${a === savingsBank() ? " (savings)" : ""} now (₹)</span><input id="sbAmt${i}" class="input" inputmode="decimal" value="${acctSet(a) ? esc(acctNow(a)) : ""}" placeholder="e.g. 25000"></label>`).join("")}
+    ${list.length > 1 ? `<div class="muted" style="font-size:12.5px">Leave a bank empty to enter it later.</div>` : ""}
+    <button class="btn btn-primary" id="sbSave" style="width:100%;margin-top:10px" onclick="saveStartBalance()">Save</button>`);
 }
 // ---------- your banks: which accounts make up Balance, and an optional savings account kept apart ----------
 let bankForm = null;
@@ -925,11 +941,11 @@ function openBanks(first){
   bankForm = { main: ub.set ? [...ub.main] : [], savings: ub.savings, first: !!first, other: "" };
   openSheet(`
     <div class="sheet-h"><h2>Your banks</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:6px">Pick the banks you spend from. Together with cash they make your <b>Balance</b> on Home.</div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:6px">Pick the banks you spend from. Each one shows its own balance on Home. Pick <b>Cash</b> too if you want to track cash in hand.</div>
     <div class="cats" id="bkMain"></div>
     <div class="row2" style="margin-top:8px"><input class="input" id="bkOther" placeholder="Another bank (type its name)" autocomplete="off"><button class="btn btn-soft btn-sm" onclick="addOtherBank()">Add</button></div>
     <div class="section-t">Savings kept apart (optional)</div>
-    <div class="muted" style="font-size:13.5px;margin-bottom:6px">An emergency savings account you don't spend from. It shows on its own line and is never added to Balance.</div>
+    <div class="muted" style="font-size:13.5px;margin-bottom:6px">An emergency savings account you don't spend from. It has its own balance and is left out of Money in and Money out.</div>
     <div class="cats" id="bkSav"></div>
     <button class="btn btn-primary" id="bkSave" style="width:100%;margin-top:14px" onclick="saveBanks()">${first ? "Next: today's balance" : "Save"}</button>`);
   paintBanks();
@@ -957,55 +973,60 @@ function addOtherBank(){
 async function saveBanks(){
   const f = bankForm, btn = $("bkSave"); if(!f || !btn || btn.disabled) return;
   if(!f.main.length){ toast("Pick at least one bank you spend from"); return; }
-  const before = userBanks(), banks = { main: f.main, savings: f.savings || "" };
+  const banks = { main: f.main, savings: f.savings || "" };
   btn.disabled = true;
   try{
-    const { data, error } = await sb.auth.updateUser({ data: { banks } });
+    // keep the balances already typed, whatever the banks are now
+    const balances = { ...(userMeta().balances || {}) }; accounts().forEach(a => { if(savedBalance(a)) balances[a] = savedBalance(a); });
+    const { data, error } = await sb.auth.updateUser({ data: { banks, balances } });
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data.user) currentUser = data.user;
-    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), banks };
-    // a new or changed savings account needs today's balance before Balance can be shown right
-    const needBal = f.first || !mainStartSet() || (banks.savings && banks.savings !== before.savings);
+    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), banks, balances };
+    const needBal = f.first || accounts().some(a => !acctSet(a));        // a new bank needs today's balance
     renderAll();
     if(needBal) openStartBalance(); else { closeSheet(); toast("Banks saved"); }
   } finally { if(btn.isConnected) btn.disabled = false; }
 }
-// what Balance and the savings line show today
-function appNow(pot){ return Math.round(((pot === "savings" ? savingsStart() : mainStart()) + netSinceStart(pot)) * 100) / 100; }
 let bankCheck = null;
 async function saveStartBalance(){
   const btn = $("sbSave"); if(!btn || btn.disabled) return;
-  const read = id => { const raw = String($(id).value || "").replace(/[,\s₹]/g, ""); return raw === "" ? NaN : Number(raw); };
-  const sv = savingsBank();
-  const kNow = read("sbAmt"), uNow = sv ? read("svAmt") : 0;
-  if(!Number.isFinite(kNow)){ toast(`Enter what ${mainLabel()} shows now, like 25000`); $("sbAmt").focus(); return; }
-  if(!Number.isFinite(uNow)){ toast(`Enter what ${sv} shows now (0 if it's empty)`); $("svAmt").focus(); return; }
-  const r2 = n => Math.round(n * 100) / 100;
-  // balances already set: compare with the bank first. A gap is almost always a payment with no bank SMS
-  if(mainStartSet()){
-    const gaps = [["main", mainLabel(), mainTag(), r2(kNow), appNow("main")], ...(sv ? [["savings", sv, sv, r2(uNow), appNow("savings")]] : [])]
-      .map(([pot, bank, tag, bankAmt, app]) => ({ pot, bank, tag, bankAmt, app, gap: r2(bankAmt - app) }));
-    if(gaps.every(g => Math.abs(g.gap) < 1)){ closeSheet(); toast(gaps.length > 1 ? "✓ Both match your bank" : "✓ Matches your bank"); return; }
-    bankCheck = { kNow: r2(kNow), uNow: r2(uNow), gaps };
-    showBankGaps(); return;
+  const r2 = n => Math.round(n * 100) / 100, list = accounts(), vals = {};
+  for(let i = 0; i < list.length; i++){
+    const raw = String($("sbAmt" + i).value || "").replace(/[,\s₹]/g, ""); if(raw === "") continue;
+    if(!Number.isFinite(Number(raw))){ toast(`Enter what ${list[i]} shows now, like 25000`); $("sbAmt" + i).focus(); return; }
+    vals[list[i]] = r2(Number(raw));
   }
-  await rebaseBalances(r2(kNow), r2(uNow), btn);
+  if(!Object.keys(vals).length){ toast(`Enter what ${list[0]} shows now, like 25000`); $("sbAmt0").focus(); return; }
+  // a balance already set: compare with the bank first. A gap is almost always a payment with no bank SMS
+  const gaps = Object.keys(vals).filter(acctSet).map(a => ({ bank: a, bankAmt: vals[a], app: acctNow(a), gap: r2(vals[a] - acctNow(a)) }));
+  const fresh = {}; Object.keys(vals).filter(a => !acctSet(a)).forEach(a => { fresh[a] = vals[a]; });
+  if(gaps.some(g => Math.abs(g.gap) >= 1)){ bankCheck = { vals, fresh, gaps }; showBankGaps(); return; }
+  if(Object.keys(fresh).length){ await rebaseBalances(fresh, btn); return; }
+  closeSheet(); toast(gaps.length > 1 ? "✓ All match your banks" : "✓ Matches your bank");
 }
-// keep what you typed as today's balances: the 1 Dec figure the app counts from is worked out from what it has recorded
-async function rebaseBalances(kNow, uNow, btn){
+// keep what you typed ({ Kotak: 25000 }) as today's balances: the 1 Dec figure the app counts from is worked out from
+// what it has recorded. at: when the bank showed it (now, or a statement's last day)
+async function saveBalances(vals, at){
+  const r2 = n => Math.round(n * 100) / 100, atMs = at ? at.getTime() : Date.now(), b = userBanks(), balances = { ...(userMeta().balances || {}) };
+  accounts().forEach(a => { if(savedBalance(a)) balances[a] = savedBalance(a); });
+  Object.keys(vals).forEach(a => { const [before, later] = netAround(a, atMs);
+    // typed now: entries dated later today were already in it. A statement: they came after it, so they still count
+    balances[a] = { amount: r2(vals[a] - before - (at ? 0 : later)), from: "2026-12-01", bank: a, now: vals[a], set_at: new Date(atMs).toISOString(), after: at ? 0 : r2(later) }; });
+  const save = { balances };
+  // the two older fields too, for a copy of the app that hasn't updated yet
+  if(b.main.length === 1 && balances[b.main[0]]) save.start_balance = balances[b.main[0]];
+  if(b.savings && balances[b.savings]) save.savings_balance = balances[b.savings];
+  const { data, error } = await sb.auth.updateUser({ data: save });   // kept with your login, so the phone and the laptop agree
+  if(error) return error;
+  if(data && data.user) currentUser = data.user;
+  else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), ...save };
+  return null;
+}
+async function rebaseBalances(vals, btn){
   if(btn) btn.disabled = true;
   try{
-    const r2 = n => Math.round(n * 100) / 100, at = new Date().toISOString();
-    const atMs = Date.parse(at);
-    const value = { amount: r2(kNow - netSinceStart("main")), from: "2026-12-01", now: kNow, set_at: at, after: r2(netAround("main", atMs)[1]) };
-    const sv = savingsBank();
-    const save = { start_balance: value };
-    if(sv) save.savings_balance = { amount: r2(uNow - netSinceStart("savings")), from: "2026-12-01", bank: sv, now: uNow, set_at: at, after: r2(netAround("savings", atMs)[1]) };
-    // kept with your login, so the phone and the laptop show the same balances
-    const { data, error } = await sb.auth.updateUser({ data: save });
+    const error = await saveBalances(vals);
     if(error){ toast("Couldn't save: " + error.message); return; }
-    if(data && data.user) currentUser = data.user;
-    else if(currentUser) currentUser.user_metadata = { ...(currentUser.user_metadata || {}), ...save };
     month = { y: new Date().getFullYear(), m: new Date().getMonth() };
     closeSheet(); renderAll(); toast("Balances saved");
   } finally { if(btn && btn.isConnected) btn.disabled = false; }
@@ -1023,7 +1044,7 @@ function showBankGaps(){
     <div class="sheet-actions">
       <button class="btn btn-primary" id="gapAdd" onclick="addMissedGaps()">Add the difference as missed payments</button>
       <button class="btn btn-soft" onclick="closeSheet();go('import')">Find them: import a PhonePe / bank statement</button>
-      <button class="btn btn-soft" id="gapFix" onclick="rebaseBalances(bankCheck.kNow, bankCheck.uNow, this)">Only fix the balance</button>
+      <button class="btn btn-soft" id="gapFix" onclick="rebaseBalances(bankCheck.vals, this)">Only fix the balance</button>
     </div>
     <div class="muted" style="font-size:12.5px;margin-top:10px">Missed payments are saved as "Other" for today, so Money in / out stay right. Change them in Activity when you find what they were.</div>`);
 }
@@ -1034,13 +1055,14 @@ async function addMissedGaps(){
     const at = new Date().toISOString();
     for(const g of c.gaps.filter(g => Math.abs(g.gap) >= 1)){
       const row = { user_id: currentUser.id, type: g.gap < 0 ? "Expense" : "Income", cat: "Other", amt: Math.abs(g.gap),
-                    note: [g.gap < 0 ? "Missed payment (no SMS)" : "Missed money in (no SMS)", g.tag].filter(Boolean).join(" · "), created_at: at };
+                    note: (g.gap < 0 ? "Missed payment (no SMS)" : "Missed money in (no SMS)") + " · " + g.bank, created_at: at };
       const { data, error } = await writeTx("insert", row);
       if(error){ toast("Couldn't save: " + error.message); renderAll(); return; }
       if(data && data[0]) tx.push(data[0]);
     }
+    if(Object.keys(c.fresh).length){ const error = await saveBalances(c.fresh); if(error) toast("Couldn't save the new balance: " + error.message); }
     bankCheck = null; month = { y: new Date().getFullYear(), m: new Date().getMonth() };
-    closeSheet(); renderAll(); toast("Added: Balance now matches your bank");
+    closeSheet(); renderAll(); toast("Added: the app now matches your bank");
   } finally { if(btn.isConnected) btn.disabled = false; }
 }
 // ---------- app lock: a PIN (and Face ID / Touch ID where the phone has it) before the app shows anything ----------
@@ -1206,23 +1228,24 @@ function toggleHideOnOpen(){
 document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "hidden" && hideOnOpen() && !amountsHidden){ amountsHidden = true; if(view === "home") renderView("home"); }
 });
-// the savings account (emergency savings): one small line under Balance, never added to it; none chosen: no line
-function savingsLineHtml(){
-  const sv = savingsBank();
-  if(!sv) return "";
-  const c = carryBefore(month.y, month.m, "savings");
-  if(c.old) return "";
-  if(!savingsSet()) return `<div class="mini-acct"><span>🛟 ${esc(sv)} savings</span><span>not entered · <button class="link" onclick="openStartBalance()">Enter</button></span></div>`;
-  let net = 0;
-  tx.forEach(t => { if(t.needs_review || !inSavings(t) || !inMonth(t, month.y, month.m)) return; net += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); });
-  const bal = Math.round((c.sum + net) * 100) / 100;
-  return `<div class="mini-acct"><span>🛟 ${esc(sv)} savings</span><b class="${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</b></div>`;
+// one line per account with its own balance at the end of the month on screen. Never a total
+function balancesHtml(){
+  if(!userBanks().set) return `<div class="carry" style="margin:8px 0 14px">Not set up yet · <button class="link" onclick="openStartBalance()">Set up your banks</button></div>`;
+  const list = accounts(), prev = monthName(month.y, month.m - 1, true);
+  return `<div class="accts">` + list.map(a => {
+    const name = `<b>${esc(a)}</b>${a === savingsBank() ? "<small>Savings</small>" : ""}`;
+    if(!acctSet(a)) return `<div class="acct"><span>${name}</span><span class="acct-r"><small>Not entered · <button class="link" onclick="openStartBalance()">Enter</button></small></span></div>`;
+    const c = carryBefore(month.y, month.m, a); let net = 0;
+    tx.forEach(t => { if(!t.needs_review && inPot(t, a) && inMonth(t, month.y, month.m)) net += (t.type === "Income" ? 1 : -1) * (Number(t.amt) || 0); });
+    const bal = Math.round((c.sum + net) * 100) / 100;
+    return `<div class="acct"><span>${name}</span><span class="acct-r"><strong class="${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</strong><small>From ${esc(prev)}: ${secret(moneySigned(c.sum))}</small></span></div>`;
+  }).join("") + `</div><div class="carry" style="margin:0 0 14px"><button class="link" onclick="openStartBalance()">Check with your bank</button></div>`;
 }
 function renderHome(){
-  const { inc, out } = monthTotals(month.y, month.m, "main");         // Balance is your main banks and cash: savings is left out
-  const carry = carryBefore(month.y, month.m, "main");
+  const { inc, out } = monthTotals(month.y, month.m, "main");         // the banks you spend from: savings is left out
+  const carry = { old: new Date(month.y, month.m, 1).getTime() < ASK_FROM.getTime() };   // before Dec 2026: no bank balances
   const moved = carry.old ? 0 : monthMoved(month.y, month.m, "main");  // to / from savings and your other own accounts
-  const bal = Math.round((carry.sum + inc - out + moved) * 100) / 100; // closing balance of the month on screen
+  const bal = Math.round((inc - out) * 100) / 100;                       // months before Dec 2026: money in − money out
   const todayKey = ymd(new Date());
   const spentToday = tx.filter(t => t.type !== "Income" && counted(t) && !inSavings(t) && ymd(txDate(t)) === todayKey).reduce((s,t) => s + Number(t.amt), 0);
   const recent = tx.filter(confirmed).sort((a,b) => txDate(b) - txDate(a)).slice(0, 6);
@@ -1245,21 +1268,9 @@ function renderHome(){
     <div class="home-grid">
       <div>
         <div class="hero">
-          <div class="hero-top"><div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : isCurrentMonth() ? "Balance" : "Balance at end of " + esc(monthName(month.y, month.m))}</div>${eyeBtn()}</div>
-          <div class="big ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
-          ${carry.old
-            // before Dec 2026 the app doesn't know what was in the bank at the start of the month, so this isn't a balance;
-            // November shows the 30 Nov bank balance you entered (it is what December starts from)
-            ? (new Date(month.y, month.m + 1, 1).getTime() === ASK_FROM.getTime()
-              ? (mainStartSet()
-                ? `<div class="carry">Bank balance on 30 Nov: <b class="${mainStart() < 0 ? "neg" : ""}">${secret(moneySigned(mainStart()))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-                : `<div class="carry">Not your bank balance · <button class="link" onclick="openStartBalance()">${userBanks().set ? "Enter your " + esc(mainLabel()) + " balance" : "Set up your banks"}</button></div>`)
-              : `<div class="carry">Not your bank balance</div>`)
-            : carry.first
-            ? (mainStartSet()
-              ? `<div class="carry">Brought forward from Nov: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Change</button></div>`
-              : `<div class="carry">Brought forward from Nov: <b>not entered</b> · <button class="link" onclick="openStartBalance()">${userBanks().set ? "Enter your " + esc(mainLabel()) + " balance" : "Set up your banks"}</button></div>`)
-            : `<div class="carry">Brought forward from ${esc(monthName(month.y, month.m - 1, true))}: <b class="${carry.sum < 0 ? "neg" : ""}">${secret(moneySigned(carry.sum))}</b> · <button class="link" onclick="openStartBalance()">Nov balance</button></div>`}
+          <div class="hero-top"><div class="label">${carry.old ? "Money in − money out · " + esc(monthName(month.y, month.m)) : isCurrentMonth() ? (accounts().length > 1 ? "Balances" : "Balance") : (accounts().length > 1 ? "Balances" : "Balance") + " at end of " + esc(monthName(month.y, month.m))}</div>${eyeBtn()}</div>
+          ${!carry.old ? balancesHtml() : `<div class="big ${bal < 0 && !amountsHidden ? "neg" : ""}">${secret(moneySigned(bal))}</div>
+            <div class="carry">Not your bank balance</div>`}
           <div class="hero-stats">
             <div class="stat"><div class="k"><span class="dot in"></span>Money in</div><b>${secret(money(inc))}</b></div>
             <div class="stat"><div class="k"><span class="dot out"></span>Money out</div><b>${secret(money(out))}</b></div>
@@ -1267,7 +1278,6 @@ function renderHome(){
           ${moved ? `<div class="today"><span>${moved < 0 ? "Moved to your own accounts" : "Moved in from your own accounts"}</span><b>${secret(moneySigned(moved))}</b></div>` : ""}
           ${isCurrentMonth() ? `<div class="today"><span>Spent today</span><b>${money(spentToday)}</b></div>` : ""}
         </div>
-        ${savingsLineHtml()}
         <div class="card">
           <div class="card-h"><h3>Where your money went</h3><span class="muted" style="font-size:13px">${esc(monthName(month.y, month.m, true))}</span></div>
           ${donutHtml()}
@@ -1554,7 +1564,7 @@ function emptyHtml(e, text){ return `<div class="empty"><div class="e">${e}</div
 const BANKS = [["Kotak", /\bkotak\b/i, "#ED1C24"], ["Union", /\bunion\b/i, "#3B82F6"], ["SBI", /\b(sbi|state bank)\b/i, "#22A7F0"],
   ["HDFC", /\bhdfc\b/i, "#6366F1"], ["ICICI", /\bicici\b/i, "#F59E0B"], ["Axis", /\baxis\b/i, "#A855F7"],
   ["Bank of Baroda", /\b(bob|bank of baroda)\b/i, "#F26522"], ["PNB", /\b(pnb|punjab national)\b/i, "#A2195B"],
-  ["Canara", /\bcanara\b/i, "#0072BC"], ["IDFC First", /\bidfc\b/i, "#9C1D27"], ["IDBI", /\bidbi\b/i, "#00836C"],
+  ["Canara", /\bcanara(?:\s*bank)?\b/i, "#0072BC"], ["IDFC First", /\bidfc\b/i, "#9C1D27"], ["IDBI", /\bidbi\b/i, "#00836C"],
   ["IndusInd", /\bindusind\b/i, "#8B1D41"], ["Yes Bank", /\byes bank\b/i, "#0060AA"], ["Federal", /\bfederal bank\b/i, "#E8A317"],
   ["AU Bank", /\bau (small finance )?bank\b/i, "#EC6608"], ["Bandhan", /\bbandhan\b/i, "#D2232A"], ["RBL", /\brbl\b/i, "#21409A"],
   ["IOB", /\b(iob|indian overseas)\b/i, "#1A5DAB"], ["Indian Bank", /\bindian bank\b/i, "#F7A600"], ["UCO", /\buco bank\b/i, "#005BAA"],
@@ -1563,6 +1573,7 @@ const BANKS = [["Kotak", /\bkotak\b/i, "#ED1C24"], ["Union", /\bunion\b/i, "#3B8
   ["Equitas", /\bequitas\b/i, "#F58220"], ["Ujjivan", /\bujjivan\b/i, "#5C2D91"],
   ["Telangana Grameena", /\btelangana grameena\b/i, "#2E7D32"], ["APGVB", /\b(apgvb|andhra pradesh grameena)\b/i, "#00897B"],
   ["Airtel Payments", /\bairtel payments\b/i, "#E40000"], ["Paytm Payments", /\bpaytm payments\b/i, "#00B9F1"],
+  ["Cash", /(?!)/, "#94A3B8"],                                                  // only when picked as an account, never read from a note's words
   ["Bank of India", /\b(boi|bank of india)\b/i, "#F47920"]];
 const IFSC_BANKS = { KKBK: "Kotak", UBIN: "Union", SBIN: "SBI", HDFC: "HDFC", ICIC: "ICICI", UTIB: "Axis", BARB: "Bank of Baroda",
   PUNB: "PNB", CNRB: "Canara", IDFB: "IDFC First", IBKL: "IDBI", INDB: "IndusInd", YESB: "Yes Bank", FDRL: "Federal", AUBL: "AU Bank",
@@ -1587,6 +1598,11 @@ function statementBank(lines){
   if(ifsc && IFSC_BANKS[ifsc[1].toUpperCase()]) return IFSC_BANKS[ifsc[1].toUpperCase()];
   if(/kotak mahindra/i.test(text)) return "Kotak";
   if(/union bank of india/i.test(text)) return "Union";
+  // SBI writes "IFS Code : SBIN0…"; else the bank's name near the top (a payee further down may name any bank)
+  const top = lines.slice(0, 40).join(" \n "), ifs = top.match(/\bIFS(?:C)?\b[^\n]{0,20}?\b(SBIN|CNRB)0/i);
+  if(ifs) return IFSC_BANKS[ifs[1].toUpperCase()];
+  if(/\bcanara bank\b/i.test(top)) return "Canara";
+  if(/\bstate bank of india\b/i.test(top)) return "SBI";
   return "";
 }
 // the account holder's name: the line just above "Account No." (Kotak, Union and most banks print it there)
@@ -1691,7 +1707,7 @@ function openTx(id, preset){
   preset = preset || {};
   txForm = { id: t ? t.id : null, type: t ? t.type : (preset.type || "Expense"), cat: t ? t.cat : (preset.cat || ""),
              client: t ? (t.client_id || "") : (preset.client || ""), pay: t ? (t.payment_type || "Full") : "Full",
-             origDate: t ? ymd(txDate(t)) : null, acct: t ? (inSavings(t) ? "savings" : "main") : (preset.acct || "main"),
+             origDate: t ? ymd(txDate(t)) : null, acct: t ? acctOf(t) : (preset.acct || accounts()[0] || ""),
              lender: t && t.type === "Income" && t.debt_id ? t.debt_id : "", lenderName: "" };
   const dateVal = t ? ymd(txDate(t)) : ymd(new Date());
   openSheet(`
@@ -1703,7 +1719,7 @@ function openTx(id, preset){
     <div id="txIncome"></div>
     <label class="field"><span>Note (optional)</span><input class="input" id="txNote" placeholder="What was it for?" value="${t && t.note !== "No description" ? esc(t.note) : ""}"></label>
     <label class="field"><span>Date</span><input class="input" id="txDate" type="date" value="${dateVal}" max="${ymd(new Date())}"></label>
-    ${savingsBank() || (t && inSavings(t)) ? `<div class="field"><span>Account</span><div class="seg" id="txAcct"></div></div>` : ""}
+    ${accounts().length > 1 ? `<div class="field"><span>Account</span><div class="seg" id="txAcct"></div></div>` : ""}
     <div class="sheet-actions">
       <button class="btn btn-primary" id="txSave" onclick="saveTx()">${t ? "Save changes" : "Add"}</button>
       ${t ? `<button class="btn btn-danger" onclick="armThen(this, () => deleteTx('${esc(t.id)}'))">Delete transaction</button>` : ""}
@@ -1715,7 +1731,7 @@ function paintTxForm(){
   const f = txForm;
   $("txSeg").innerHTML = `<button class="${f.type === "Expense" ? "on out" : ""}" onclick="setTxType('Expense')">Money out</button><button class="${f.type === "Income" ? "on in" : ""}" onclick="setTxType('Income')">Money in</button>`;
   const list = f.type === "Income" ? IN_CATS : OUT_CATS;
-  if($("txAcct")) $("txAcct").innerHTML = `<button class="${f.acct !== "savings" ? "on" : ""}" onclick="txForm.acct='main';paintTxForm()">${esc(mainLabel())} / cash</button><button class="${f.acct === "savings" ? "on" : ""}" onclick="txForm.acct='savings';paintTxForm()">${esc(savingsBank())} savings</button>`;
+  if($("txAcct")) $("txAcct").innerHTML = acctPickHtml(f.acct, "pickTxAcct");
   $("txCats").innerHTML = list.map(([n, ic]) => `<button class="cat ${f.cat === n ? "on" : ""}" onclick="txForm.cat=${esc(JSON.stringify(n))};paintTxForm()"><span class="em">${ic}</span>${esc(n)}</button>`).join("");
   $("txIncome").innerHTML = f.type !== "Income" ? "" : f.cat === BORROW_CAT ? borrowPickHtml(f, "tx", "pickTxLender") : `
     <div class="row2">
@@ -1725,6 +1741,7 @@ function paintTxForm(){
     </div>`;
 }
 function pickTxLender(id){ const v = $("txLender"); if(v) txForm.lenderName = v.value; txForm.lender = id; paintTxForm(); if(id === "new" && $("txLender")) $("txLender").focus(); }
+function pickTxAcct(a){ txForm.acct = a; paintTxForm(); }
 function setTxType(type){
   txForm.type = type;
   const list = type === "Income" ? IN_CATS : OUT_CATS;
@@ -1741,11 +1758,10 @@ async function saveTx(){
   const bt = borrow ? borrowTarget(f, "tx") : null;
   if(bt && bt.error){ paintTxForm(); return; }
   const lenderName = bt ? (bt.loan ? bt.loan.name : bt.name) : "";
-  // the account is kept in the note, the way SMS and imports save it ("… · Union"): savings never counts in Balance
+  // the account is kept in the note, the way SMS and imports save it ("… · Union"): each account has its own balance
   let note = $("txNote").value.trim() || (borrow ? "Borrowed from " + lenderName : "No description");
-  const sv = savingsBank(), wasU = !!sv && bankOf(note) === sv;
-  if(sv && f.acct === "savings" && !wasU) note = stripBankTag(note) + " · " + sv;
-  if(f.acct !== "savings" && wasU) note = stripBankTag(note) || "No description";
+  // an entry of a bank that isn't yours any more keeps its bank unless you pick an account
+  note = tagNote(note, f.acct);
   const row = { type: f.type, cat: f.cat, note, amt,
                 client_id: isInc && !borrow ? (f.client || null) : null, payment_type: isInc && !borrow ? f.pay : null };
   if(!f.id || dv !== f.origDate){
@@ -2187,9 +2203,9 @@ function renderMore(){
       <button class="li" onclick="exportCSV()"><span class="ico">⬇️</span><span class="t"><b>Download CSV export</b><small>All transactions as a spreadsheet file (it can't be loaded back into the app)</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openInstall()"><span class="ico">📱</span><span class="t"><b>Add to iPhone home screen</b><small>Open it like an app</small></span><span class="chev">›</span></button>
       <button class="li" onclick="toggleHideOnOpen()"><span class="ico">🙈</span><span class="t"><b>Hide balances when the app opens</b><small>${hideOnOpen() ? "On: tap 👁 Show on Home to see them" : "Off: balances show straight away"}</small></span><span class="chev">${hideOnOpen() ? "On" : "Off"}</span></button>
-      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>${esc([mainLabel(), savingsBank()].filter(Boolean).join(" and "))} balance${savingsBank() ? "s" : ""} · finds payments the SMS missed</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openStartBalance()"><span class="ico">🛟</span><span class="t"><b>Check with your bank</b><small>${esc(accounts().join(" and ") || "Your bank")} balance${accounts().length > 1 ? "s" : ""} · finds payments the SMS missed</small></span><span class="chev">›</span></button>
       <button class="li" onclick="openLockSettings()"><span class="ico">🔒</span><span class="t"><b>App lock</b><small>${lockCfg() ? "On: PIN" + (lockCfg().cred ? " and Face ID" : "") : "Off: anyone with your unlocked phone can open it"}</small></span><span class="chev">${lockCfg() ? "On" : "Off"}</span></button>
-      <button class="li" onclick="openBanks()"><span class="ico">🏦</span><span class="t"><b>Your banks</b><small>${userBanks().set ? esc(mainLabel()) + (savingsBank() ? " · savings " + esc(savingsBank()) : "") : "Not set up yet"}</small></span><span class="chev">›</span></button>
+      <button class="li" onclick="openBanks()"><span class="ico">🏦</span><span class="t"><b>Your banks</b><small>${userBanks().set ? esc(userBanks().main.join(", ")) + (savingsBank() ? " · savings " + esc(savingsBank()) : "") : "Not set up yet"}</small></span><span class="chev">›</span></button>
     </div>
     <div class="list">
       <button class="li" onclick="logout()"><span class="ico">🚪</span><span class="t"><b>Log out</b></span></button>
@@ -2313,6 +2329,13 @@ function getPageLines(content){
   content.items.forEach(item => { const y = Math.round(item.transform[5]); (lines[y] = lines[y] || []).push(item.str); });
   return Object.keys(lines).map(Number).sort((a,b) => b - a).map(y => lines[y].join(" ").trim()).filter(Boolean);
 }
+// the same lines for SBI and Canara: text a point or two apart is one line, read left to right
+function getTableLines(content){
+  const its = content.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5] })).sort((a,b) => b.y - a.y);
+  const out = [];
+  its.forEach(i => { const l = out[out.length - 1]; if(l && l.y - i.y <= 2.5) l.items.push(i); else out.push({ y: i.y, items: [i] }); });
+  return out.map(l => l.items.sort((a,b) => a.x - b.x).map(i => i.s).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean);
+}
 async function handlePdfUpload(event){
   const file = event.target.files[0]; if(!file) return;
   $("pdfPasswordFields").classList.add("hidden");
@@ -2333,19 +2356,21 @@ async function loadPdfAndParse(buf, password){
     const opts = { data: buf.slice(0) }; if(password) opts.password = password;
     const pdf = await pdfjsLib.getDocument(opts).promise;
     $("pdfPasswordFields").classList.add("hidden");
-    let all = [];
-    for(let i = 1; i <= pdf.numPages; i++){ const page = await pdf.getPage(i); all = all.concat(getPageLines(await page.getTextContent())); }
+    let all = [], tableLines = [];
+    for(let i = 1; i <= pdf.numPages; i++){ const page = await pdf.getPage(i), content = await page.getTextContent();
+      all = all.concat(getPageLines(content)); tableLines = tableLines.concat(getTableLines(content)); }
     // bank statements with a running balance (Kotak and most banks): every row is checked against the balance;
     // otherwise fall back to the older line reader (PhonePe / Google Pay / Paytm style exports)
-    const table = parseBalanceTable(all);
-    const parsed = table && table.length >= 3 ? table : parseStatementLines(all);
     // which bank: the IFSC code on the statement (KKBK… = Kotak, UBIN… = Union, …), else the bank's name in the text
     pendingBank = statementBank(all);
+    const own = pendingBank === "SBI" || pendingBank === "Canara" ? parseSbiCanara(tableLines) : null;   // their own table layouts
+    const table = own ? null : parseBalanceTable(all);
+    const parsed = own || (table && table.length >= 3 ? table : parseStatementLines(all));
     // money between your own accounts (the statement holder's own name as payee) is a Self Transfer, not spending/income
     const holder = statementHolder(all);
     if(holder) try{ localStorage.setItem("nf_holder_name", holder); }catch(e){}   // also spots your own-account transfers in bank SMS
     if(holder) parsed.forEach(r => { if(sameName(r.desc, holder)) { r.cat = "Self Transfer"; r.self = true; } });
-    if(pendingBank) parsed.forEach(r => { if(!new RegExp("\\b" + pendingBank + "\\b", "i").test(r.desc)) r.desc = (r.desc + " · " + pendingBank).trim(); });
+    if(pendingBank) parsed.forEach(r => { if(own ? !r.desc.endsWith(" · " + pendingBank) : !new RegExp("\\b" + pendingBank + "\\b", "i").test(r.desc)) r.desc = (r.desc + " · " + pendingBank).trim(); });
     if(!parsed.length){ st.textContent = "Couldn't find transactions in this PDF automatically. You can still add them with the + button."; return; }
     // "Already in your app" needs your saved entries: wait for the first load, and if it failed, try once more
     if(!dataSettled) await dataReady;
@@ -2531,6 +2556,102 @@ function parseBalanceTable(lines){
     return { date: r.date, when: r.when, type: r.type, amount: r.amount, desc, checked: r.checked, cat: guessCategory(desc + " " + r.raw, r.type) };
   });
 }
+// SBI and Canara tables. Each row has one line ending "<amount> <balance>", or "<debit> <credit> <balance>" with "-" or
+// "0" in the empty column. The date is on that line or beside it, and the description wraps above and / or below it.
+//   SBI net banking: "1 Dec 2026 1 Dec 2026 TO TRANSFER-UPI/DR/… 486.00 47,764.75", opening "Balance as on 1 Dec 2026 : …"
+//   SBI YONO:        "02/12/2026 02/12/2026 DEP TFR … - - 1,500.00 1,500.00" (debit, credit, balance)
+//   SBI e-statement: "28-12-26 UPI/CR/… - 10000.00 0 10000.00" (credit, debit, balance)
+//   Canara:          "01-12-2026 UPI/DR/… 100.00 4,900.00", then the time and "Chq: …", opening "Opening Balance …"
+// Money in or out comes from how the balance moved, oldest first or newest first; null = not such a table.
+function parseSbiCanara(lines){
+  const n = v => /\d/.test(v || "") ? parseFloat(v.replace(/,/g, "")) : 0, near = (a, b) => Math.abs(a - b) < 0.006;
+  const D = "\\d{1,2}[ \\-\\/](?:[A-Za-z]{3}|\\d{1,2})[ \\-\\/](?:\\d{4}|\\d{2})(?!\\d)", M = "-?\\d[\\d,]*\\.\\d{2}", E = "(?:" + M + "|-|0)";
+  const tailRe = new RegExp("(?:^|\\s)(?:(" + E + ")\\s+)?(" + E + ")\\s+(" + M + ")\\s*\\(?(CR|DR)?\\)?$", "i");
+  const dateRe = new RegExp("^(" + D + ")(?:\\s+(?:" + D + "))?(?=\\s|$)\\s*");
+  const openRe = new RegExp("(?:opening balance|balance as on|brought forward|\\bon \\d{2}-\\d{2}-\\d{2}\\s*:).*?(" + M + ")\\s*\\(?(CR|DR)?\\)?\\s*$", "i");
+  const endRe = /closing balance|statement summary|computer generated|end of statement/i;
+  const headRe = /^page\b|page \d+|\b(?:particulars|description|transaction reference)\b.*\bbalance\b|^(?:txn|value) date\b|^date\b|^balance$|statement (?:from|of)|^account\b/i;
+  const startRe = /^(?:(?:to|by) (?:transfer|clearing|debit|credit)|(?:dep|wdl) tfr|upi\/|upi[- ]|neft|imps|rtgs|mob-|ib-|atm|pos\b|nach|ach|ecs|cash|chq (?:paid|dep)|cheque|sbint|int[. ]|interest|service charge|sms|othpg|debit|credit)/i;
+  const labelRe = /^(?:(?:dep|wdl) tfr|pos atm purch\b.*|(?:to|by) transfer)\s*-?$/i;      // on its own line: always starts a row
+  const creditFirst = lines.some(l => /\bcredit\b.*\bdebit\b.*\bbalance\b/i.test(l));
+  const rows = []; let open = null, above = [], cur = null, started = false, done = false, late = false;
+  const flush = () => { if(cur) cur.text.push(...above.slice(0, 5)); cur = null; above = []; };
+  lines.forEach(line => {
+    // SBI YONO keeps the opening balance in the summary after the rows: "Brought Forward …" then "0.00 2 2 … 1,900.00CR"
+    if(done && open == null && late){ const f = line.match(new RegExp("^(" + M + ")\\s*(CR|DR)?\\b", "i")); if(f) open = (/dr/i.test(f[2] || "") ? -1 : 1) * n(f[1]); }
+    if(done && /brought forward/i.test(line)) late = true;
+    if(done && !dateRe.test(line)) return;
+    const op = line.match(openRe), dm = line.match(dateRe);
+    if(op && !dm && !/closing/i.test(line)){ if(open == null && !rows.length) open = (/dr/i.test(op[2] || "") ? -1 : 1) * n(op[1]); above = []; cur = null; started = true; return; }
+    if(endRe.test(line) && !dm){ flush(); done = true; return; }
+    if(headRe.test(line) && !dm){ flush(); started = true; return; }
+    const m = line.match(tailRe);
+    if(m && (n(m[1]) > 0 || n(m[2]) > 0)){
+      let a = m[1], b = m[2], body = line.slice(0, m.index).trim();
+      // "… Ref 0 486.00 47,764.75" / "… - 486.00 …": one amount with an empty column or reference beside it
+      const two = a != null && !(n(a) > 0 && n(b) > 0);
+      if(a != null && !two){ body += " " + a; a = null; }               // two amounts: the first belongs to the description
+      const amount = two && n(a) > 0 ? n(a) : n(b);
+      const d = body.match(dateRe), short = d ? null : body.match(/^(\d{1,2} [A-Za-z]{3})(?: \d{1,2} [A-Za-z]{3})?(?=\s|$)\s*/);
+      if(d) body = body.slice(d[0].length); else if(short) body = body.slice(short[0].length);
+      // the "Ref No./Cheque No." column beside the description: "-", "609112345678", "N091265432109"
+      body = body.replace(/(?:^|\s+)-$/, "").replace(/^-$/, "").replace(/\s+(?:\d{5,}|[A-Z]{1,8}\d{4,}[A-Z0-9]*)$/, "");
+      // lines since the last row: this row's from the first that starts a description, else (with none here) from its date
+      if(cur && above.length){
+        const own = startRe.test(body);
+        let k = own ? above.length : above.findIndex((l, i) => (dateRe.test(l) || startRe.test(l.replace(dateRe, ""))) && !above.slice(i).some(x => /^chq\s*:/i.test(x)));
+        const lab = above.findIndex(l => labelRe.test(l.replace(dateRe, ""))); if(lab >= 0) k = lab;
+        const chq = above.map(l => /\bchq\s*:/i.test(l)).lastIndexOf(true); if(chq >= 0 && (!own || k > chq)) k = chq + 1;
+        if(k < 0) k = above.length;
+        cur.text.push(...above.slice(0, k)); above = above.slice(k);
+      }
+      cur = { date: d ? d[1] : null, short: short ? short[1] : null, amount, bal: (/dr/i.test(m[4] || "") ? -1 : 1) * n(m[3]),
+        side: two ? ((n(a) > 0) === creditFirst ? "Income" : "Expense") : "", text: [...above, body] };
+      rows.push(cur); above = []; return;
+    }
+    if(started || dm || rows.length) above.push(line);
+  });
+  flush();
+  if(!rows.length) return null;
+  rows.forEach(r => {
+    const kept = []; let time = null;
+    r.text.forEach(l => {
+      const d = l.match(dateRe); if(d){ if(!r.date) r.date = d[1]; l = l.slice(d[0].length); }
+      const y = r.short && !r.date && l.match(/^(20\d{2})(?: 20\d{2})?(?=\s|$)\s*/); if(y){ r.date = r.short + " " + y[1]; l = l.slice(y[0].length); }
+      const t = l.match(/^(\d{2}):(\d{2}):\d{2}(?=\s|$)\s*/); if(t){ time = time || t; l = l.slice(t[0].length); }
+      l = l.replace(/\bchq\s*:.*$/i, "").trim(); if(l) kept.push(l);
+    });
+    r.raw = kept.reduce((s, l) => s + (!s || /[\/*]$/.test(s) || /^[\/*]/.test(l) ? "" : " ") + l, "").replace(/\s*\b\d{10,} AT \d{4,5}\b.*$/, "").trim();
+    r.when = r.date ? parseDateStr(r.date) : null;
+    if(r.when && time && +time[1] < 24 && +time[2] < 60){ const w = new Date(r.when); w.setHours(+time[1], +time[2], 0, 0); if(w <= new Date()) r.when = w; }
+  });
+  // which way the list runs: the order that explains more balances
+  const moved = (p, r) => p == null ? "" : near(p + r.amount, r.bal) ? "Income" : near(p - r.amount, r.bal) ? "Expense" : "";
+  const fwd = rows.map((r, i) => moved(i ? rows[i - 1].bal : open, r)), rev = rows.map((r, i) => moved(i < rows.length - 1 ? rows[i + 1].bal : open, r));
+  const ways = fwd.filter(Boolean).length >= rev.filter(Boolean).length ? fwd : rev;
+  const out = rows.map((r, i) => {
+    const word = /\/CR\/|\bCR\b|^by\b|^dep\b|credit|deposit|sbint|\bint\.? ?pd|refund|reversal/i.test(r.raw) && !/\/DR\//i.test(r.raw) ? "Income" : "Expense";
+    const type = ways[i] || r.side || word, desc = sbiCanaraDesc(r.raw);
+    return { date: r.date, when: r.when, type, amount: r.amount, desc, checked: !!ways[i], cat: guessCategory(desc + " " + r.raw, type) };
+  });
+  // the balance after the newest row: what the bank showed then (only when nearly every row fits the running balance)
+  const last = ways === fwd ? rows.length - 1 : 0;
+  if(ways.filter(Boolean).length >= rows.length - 1 && rows[last].when && (rows.length > 1 || ways[0])) out.closing = { bal: rows[last].bal, when: rows[last].when };
+  return out;
+}
+// "TO TRANSFER-UPI/DR/6091…/SWIGGY/YESB/…" → "Swiggy · UPI"; "NEFT CR-ICIC0000104-ACME EXPORTS-…" → "Acme Exports · NEFT"
+function sbiCanaraDesc(raw){
+  const t = String(raw || "").replace(/\s+/g, " ").replace(/^(?:(?:TO|BY) TRANSFER|DEP TFR|WDL TFR|POS ATM PURCH)\s*-?\s*/i, "").trim();
+  const tag = (name, via) => titleCase(name.replace(/\s+\d{6,}$/, "").trim().slice(0, 40)) + (via ? " · " + via : "");
+  let m;
+  if((m = t.match(/\b(UPI|IMPS)\/(?:(?:DR|CR|P2A|P2M|P2P)\/)?\d+\s*\/([^\/]{2,})/i))) return tag(m[2], m[1].toUpperCase());
+  if((m = t.match(/\b(NEFT|RTGS)\b[^*]*\*[^*]+\*[^*]+\*([^*]{2,})/i))) return tag(m[2], m[1].toUpperCase());
+  if((m = t.match(/\b(NEFT|RTGS)\b[^-]*-\s*[A-Z]{4}0[A-Z0-9]*\s*-\s*([^-]{2,})/i))) return tag(m[2], m[1].toUpperCase());
+  if((m = t.match(/\bOTHPG\s*\d*\s*(.{2,})/i)) || (m = t.match(/\bPOS\s+[\dX*]{8,}\s+(.{2,})/i))) return tag(m[1], "POS");
+  if(/^ATM\b|\bATM (?:WDL|CASH|WITHDRAWAL)/i.test(t)) return "ATM Withdrawal";
+  if(/^SBINT|\bINT\.? ?PD\b|^INTEREST/i.test(t)) return "Interest";
+  return tag(t.replace(/\s+\d{6,}\b/g, ""), "") || "Imported transaction";
+}
 // the payee's bank in a UPI / IMPS narration: a known IFSC bank code ("YESB", "KKBK") or a full IFSC ("SBIN0001234"),
 // always in capitals, so 4-letter names ("RAVI", "Raju", "UBER") are still read as the payee
 const IFSC_PREFIXES = new Set(("KKBK UBIN SBIN HDFC ICIC UTIB YESB PYTM IBKL BARB PUNB CNRB IDIB IOBA BKID CBIN UCBA MAHB INDB FDRL KVBL CIUB KARB SIBL TMBL " +
@@ -2663,6 +2784,17 @@ function impLoanToggle(i){
   if($(`imp-rv-${i}`)) $(`imp-rv-${i}`).classList.toggle("hidden", show && !!s.value);
 }
 let importingNow = false;   // "Import selected" is saving: a second tap must not save the statement twice
+// an SBI / Canara statement ends with the bank's own balance: that becomes this account's balance on that day, unless
+// you gave a newer one. Entries dated after it still move it
+async function balanceFromStatement(bank, c){
+  if(!c || !accounts().includes(bank) || c.when < ASK_FROM) return "";
+  const end = new Date(c.when); end.setHours(23, 59, 59, 0);
+  const at = new Date(Math.min(end.getTime(), Date.now())), had = savedBalance(bank);
+  if(had && Date.parse(had.set_at || "") >= at.getTime()) return "";
+  const error = await saveBalances({ [bank]: c.bal }, at);
+  if(error){ console.error(error); return ""; }
+  return `${bank} balance set from the statement`;
+}
 async function importSelected(){
   if(importingNow) return;
   const src = importedRows, rows = [], today = ymd(new Date());   // the rows are read from the preview once, here
@@ -2672,7 +2804,7 @@ async function importSelected(){
     const stamp = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
     src.batch = `${pendingBank ? pendingBank + " · " : ""}${pendingPdfName || "Statement"} · ${stamp}#${new Date().toISOString()}`;
   }
-  const batch = src.batch;
+  const batch = src.batch, closing = src.closing, closingBank = pendingBank;
   for(let i = 0; i < src.length; i++){
     const r = src[i];
     if(!$(`imp-check-${i}`) || !$(`imp-check-${i}`).checked) continue;
@@ -2740,7 +2872,8 @@ async function importSelected(){
     if(importedRows === src) importedRows = [];
     const loanMiss = await moveLoans(data);
     const held = data.filter(t => t.needs_review).length;
-    toast((again ? "Your earlier try had gone through · " : "") + `${data.length} transaction(s) imported` + (held ? ` · ${held} over ${money(REVIEW_ABOVE)} waiting in To review` : "") + (loanMiss ? ` · ${loanMiss} loan payment${loanMiss > 1 ? "s" : ""} didn't update the loan: check in Loans` : ""));
+    const setTo = await balanceFromStatement(closingBank, closing);
+    toast((setTo ? setTo + " · " : "") + (again ? "Your earlier try had gone through · " : "") + `${data.length} transaction(s) imported` + (held ? ` · ${held} over ${money(REVIEW_ABOVE)} waiting in To review` : "") + (loanMiss ? ` · ${loanMiss} loan payment${loanMiss > 1 ? "s" : ""} didn't update the loan: check in Loans` : ""));
     go(held ? "home" : "activity"); updateBadge();
   } finally { importingNow = false; if(btn){ btn.disabled = false; btn.textContent = label; } }
 }
@@ -2785,9 +2918,10 @@ function parseBankSms(sms){
      && !/\bbank\b/i.test(t) && !BANKS.some(([n, re]) => n !== "Union" && re.test(t))) out.account = "Union";
   for(const re of SMS_REF_RES){ const r = body.match(re); if(r){ out.ref = r[1]; break; } }
   const tries = out.type === "Income"
-    ? [/\bfrom\s+(?:VPA\s+)?(.+?)\s+on\s+\d/i, /\bfrom\s+(?:VPA\s+)?([^.,;]+)/i]
+    ? [/\bfrom\s+(?:VPA\s+)?(.+?)\s+on\s+\d/i, /\btransfer from\s+(.+?)\s+ref\b/i, /\blinked to mobile\s+[\dX*]+\s*[-–]\s*(.+?)\s*\((?:IMPS|UPI|NEFT)/i,
+       /\bby sender\s+([^,;]+)/i, /\bfrom\s+(?:VPA\s+)?([^.,;]+)/i]
     : [/\bto\s+(?:VPA\s+)?(.+?)\s+on\s+\d/i, /\bby\s+(?:MB|UPI|IMPS|NEFT)\s+\d{6,}\s+([^,]+)/i, /;\s*(.+?)\s+credited/i, /\btrf to\s+(.+?)\s+ref/i, /\bto\s+(?:VPA\s+)?([^.,;]+)/i];
-  for(const re of tries){ const x = body.match(re); if(x && !/^\d+$/.test(x[1].trim())){ out.party = x[1]; break; } }
+  for(const re of tries){ const x = body.match(re); if(x && !/^\d+$/.test(x[1].trim()) && !/^your\s+(?:a\/c|ac|acct?|account)\b/i.test(x[1])){ out.party = x[1]; break; } }
   out.party = out.party.replace(/^(?:Fv|Fav|Favour)[.:\s]+/i, "").replace(/[.\s]+$/, "").trim();
   return out;
 }
@@ -3462,14 +3596,16 @@ function copyRow(label, value, display){
   return `<div class="cp"><div class="cp-l">${esc(label)}</div><div class="cp-v">${esc(display || value)}</div><button class="btn btn-soft btn-sm" onclick="copyText(${esc(JSON.stringify(value))}, ${esc(JSON.stringify(label))})">Copy</button></div>`;
 }
 // the words each bank's payment SMS contain, for the Shortcuts automations: Kotak's UPI SMS say "UPI Ref",
-// Union's say "Bal Rs"; most other banks say "debited" / "credited"
+// Union's say "Bal Rs"; most other banks say "debited" / "credited". Canara's newer SMS say only "Dr." / "Cr" and end
+// "; Bal INR ...". Keep the "; ": Canara's older SMS ("DEBITED ... Total Avail.bal INR") have no ref, so matching them
+// with two automations would save them twice
 function smsKeywords(){
   const ub = userBanks(), banks = [...ub.main, ub.savings].filter(Boolean), out = [];
   const add = (word, why) => { if(!out.some(x => x.word === word)) out.push({ word, why }); };
   banks.forEach(b => {
     if(b === "Kotak") add("UPI Ref", "Kotak UPI");
     else if(b === "Union") add("Bal Rs", "Union Bank");
-    else { add("debited", b + " money out"); add("credited", b + " money in"); }
+    else { add("debited", b + " money out"); add("credited", b + " money in"); if(b === "Canara") add("; Bal INR", "Canara UPI, IMPS and NEFT"); }
   });
   if(!out.length){ add("debited", "money out"); add("credited", "money in"); }
   // Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS have no "UPI Ref": optional, as more automations can feel slow
@@ -3499,6 +3635,7 @@ function openSmsSetup(key){
         ${kw.list.slice(1).map(k => `<b>${esc(k.word)}</b> (${esc(k.why)})`).join(", ")}.</li>` : ""}
     </ol>
     ${kw.extra.length ? `<p class="muted" style="font-size:13px">Optional: two more with <b>debited</b> and <b>credited</b> also catch Kotak transfers, NEFT / IMPS, salary, card and auto-debit SMS (they have no “UPI Ref”). Skip them if more automations make the phone feel slow, and use Check with your bank once a week instead.</p>` : ""}
+    ${kw.list.some(k => k.word === "; Bal INR") ? copyRow("Message Contains, for Canara (with the semicolon)", "; Bal INR") : ""}
     <p class="muted" style="font-size:13px">An SMS caught by two automations is kept once. Don't use your bank's name alone: it would also send your OTP messages.</p>
     ${copyRow("URL for Get Contents of URL", SMS_ENDPOINT)}
     ${copyRow("apikey header value", SUPABASE_ANON_KEY, SUPABASE_ANON_KEY.slice(0, 22) + "…")}
@@ -3522,7 +3659,7 @@ async function makeSmsKey(){
     const { error } = await sb.from("inbox_keys").upsert({ user_id: currentUser.id, key_hash: hash, created_at: new Date().toISOString() });
     if(error){ toast("Couldn't create the key: " + error.message); return; }
     openSmsSetup(key);
-    toast("New key made: paste it into all four automations, the old key no longer works");
+    toast("New key made: paste it into your automations, the old key no longer works");
   } finally { makeSmsKey.busy = false; }
 }
 
@@ -3740,19 +3877,23 @@ function showPayConfirm(p){
     <div class="muted" style="font-size:13px;margin-top:4px">Started ${esc(dayLabel(at))}, ${esc(timeLabel(at))} in ${esc(payAppName(p.app))}. Pay there, then come back here.</div>
     ${dup ? `<div class="demo-bar" style="margin:12px 0 0">You already have ${money(p.amt)} money out around this time (maybe from the bank SMS). Save only if this is a different payment.</div>` : ""}
     <label class="field"><span>Amount you paid (₹)</span><input class="input" id="pcAmt" inputmode="decimal" value="${esc(p.amt)}"></label>
+    ${accounts().length > 1 ? `<div class="field"><span>Paid from</span><div class="seg" id="pcAcct"></div></div>` : ""}
     <div class="sheet-actions">
       <button class="btn btn-primary" id="pcYes" onclick="confirmPendingPay()">${dup ? "Yes, save it anyway" : "Yes, it's paid · save it"}</button>
       <button class="btn btn-soft" onclick="cancelPendingPay()">No, it didn't go through</button>
       <button class="btn btn-soft" onclick="reopenPay()">Open ${esc(payAppName(p.app))} again</button>
     </div>`);
+  pickPayAcct(accounts().includes(p.acct) ? p.acct : accounts()[0] || "");
 }
+let payAcct = "";
+function pickPayAcct(a){ payAcct = a; if($("pcAcct")) $("pcAcct").innerHTML = acctPickHtml(a, "pickPayAcct"); }
 async function confirmPendingPay(){
   const p = readPendingPay(), btn = $("pcYes"); if(!p || !btn || btn.disabled) return;
   const amt = Math.round(parseFloat(String($("pcAmt").value).replace(/[^\d.]/g, "")) * 100) / 100;
   if(!(amt > 0)){ toast("Enter the amount you paid"); $("pcAmt").focus(); return; }
   btn.disabled = true;
   try{
-    const row = { user_id: currentUser.id, type: "Expense", cat: p.cat, note: p.name + (p.note ? " · " + p.note : "") + " · UPI", amt, created_at: p.at };
+    const row = { user_id: currentUser.id, type: "Expense", cat: p.cat, note: tagNote(p.name + (p.note ? " · " + p.note : "") + " · UPI", payAcct), amt, created_at: p.at };
     const { data, error } = await writeTx("insert", row);
     if(error){ toast("Couldn't save: " + error.message); return; }
     if(data && data[0]) tx.push(data[0]);
